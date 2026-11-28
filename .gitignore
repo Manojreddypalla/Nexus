@@ -1,0 +1,24 @@
+# Environments & Secrets
+.env
+.env.local
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+*.db
+*.sqlite3
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Storage & Logs
+storage/artwork/*
+storage/backups/*
+!storage/artwork/.gitkeep
+!storage/backups/.gitkeep
+*.log
