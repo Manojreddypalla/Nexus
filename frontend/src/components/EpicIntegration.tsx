@@ -74,6 +74,10 @@ const EpicConnection: React.FC<{ connection: any; busy: boolean; perform: (actio
         {[0, 60, 360, 720, 1440].map(minutes => <option key={minutes} value={minutes}>{minutes ? `Every ${minutes / 60} hours` : "Manual only"}</option>)}
       </select>
     </label>
+    <div className="flex flex-wrap gap-3">{([['fetch_achievements', 'Achievements when supported', true], ['fetch_cloud_metadata', 'Cloud-save metadata only (no downloads)', false]] as const).map(([key, label, fallback]) =>
+      <label key={key} className="flex items-center gap-2"><input type="checkbox" disabled={busy} checked={c.config_json?.[key] ?? fallback}
+        onChange={e => action(`/providers/${c.id}`, { config_json: { [key]: e.target.checked } }, 'PATCH')} />{label}</label>
+    )}</div>
     <details><summary className="cursor-pointer text-indigo-300">Capabilities, availability and recent diagnostics</summary>
       <dl className="mt-2 space-y-1">{Object.entries(status?.capabilities || {}).map(([name, value]) => <div key={name}><dt className="inline capitalize">{name.replace(/_/g, " ")}: </dt><dd className="inline text-zinc-500">{String(value)}</dd></div>)}</dl>
       {(status?.sync_details?.unavailable || []).length > 0 && <p className="mt-2 text-amber-300">Not returned on last sync: {status.sync_details.unavailable.join(", ")}</p>}

@@ -393,6 +393,9 @@ def get_library_item(
         g = db.get(Game, item.id)
         if g:
             result["game_details"] = {
+                "provider_ownerships": [{"provider": o.provider_type, "external_id": o.external_id, "playtime_seconds": o.playtime_seconds,
+                    "acquired_at": o.acquired_at.isoformat() if o.acquired_at else None, "metadata": o.metadata_json}
+                    for o in db.scalars(select(GameProviderOwnership).where(GameProviderOwnership.game_id == item.id))],
                 "steam_appid": g.steam_appid,
                 "steam_playtime_seconds": g.steam_playtime_seconds,
                 "steam_recent_2w_seconds": g.steam_recent_2w_seconds,

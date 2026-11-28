@@ -10,7 +10,7 @@ services:
     volumes:
       - nexus_pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexus} -d ${POSTGRES_DB:-nexus}"]
       interval: 5s
@@ -35,7 +35,7 @@ services:
     volumes:
       - ./storage:/app/storage
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')\""]
       interval: 15s
@@ -52,7 +52,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "${NEXUS_WEB_PORT:-8080}:80"
+      - "${NEXUS_BIND_ADDRESS:-127.0.0.1}:${NEXUS_WEB_PORT:-8080}:80"
 
 volumes:
   nexus_pgdata:

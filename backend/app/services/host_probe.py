@@ -17,6 +17,11 @@ import time
 def command(args, json_output=False):
     try:
         r = subprocess.run(args, capture_output=True, text=True, timeout=8)
+        if r.returncode and json_output:
+            try:
+                return json.loads(r.stdout[:2_000_000])
+            except ValueError:
+                pass
         if r.returncode:
             return {"unavailable": True, "reason": "Permission denied, command unavailable, or command failed", "exit_code": r.returncode}
         text = r.stdout[:2_000_000]
@@ -72,7 +77,7 @@ def docker():
     stat_map = {r["Name"]: r for r in stats} if isinstance(stats, list) else {}
     result = []
     # Project only safe fields at the CLI boundary, including health status only.
-    fmt = '{"id":{{json .Id}},"started_at":{{json .State.StartedAt}},"restart_count":{{.RestartCount}},"mounts":{{json .Mounts}},"networks":{{json .NetworkSettings.Networks}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}}}'
+    fmt = '{"id":{{json .Id}},"started_at":{{json .State.StartedAt}},"restart_count":{{.RestartCount}},"mounts":{{json .Mounts}},"networks":{{json .NetworkSettings.Networks}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"health":{{with index .State "Health"}}{{json .Status}}{{else}}null{{end}}}'
     inspect = lines(["docker", "inspect", "--format", fmt] + [r["ID"] for r in rows]) if rows else []
     details = {r["id"]: r for r in inspect} if isinstance(inspect, list) else {}
     for row in rows:
@@ -82,10 +87,10 @@ def docker():
         result.append({"id": row["ID"], "name": row["Names"], "image": row["Image"], "state": row["State"],
             "status": row["Status"], "health": detail.get("health"), "ports": row.get("Ports"),
             "started_at": detail.get("started_at"), "restart_count": detail.get("restart_count"),
-            "mounts": [{k: m.get(k) for k in ("Type", "Source", "Destination", "RW")} for m in detail.get("mounts", [])],
+            "mounts": [{k: m.get(k) for k in ("Type", "Source", "Destination", "RW")} for m in (detail.get("mounts") or [])],
             "networks": networks, "compose_project": detail.get("project"),
             "stats": {k: stat_map.get(row["Names"], {}).get(k) for k in ("CPUPerc", "MemUsage", "MemPerc", "NetIO", "BlockIO")}})
-    return {"containers": result, "compose": command(["docker", "compose", "ls", "-a", "--format", "json"], True),
+    return {"containers": result, "inspection": inspect if isinstance(inspect, dict) else {"available": True}, "compose": command(["docker", "compose", "ls", "-a", "--format", "json"], True),
         "images": lines(["docker", "image", "ls", "--format", "{{json .}}"]),
         "volumes": lines(["docker", "volume", "ls", "--format", "{{json .}}"]),
         "networks": lines(["docker", "network", "ls", "--format", "{{json .}}"])}
@@ -168,6 +173,7 @@ def health():
 
 
 def main():
+    started, cpu_started = time.monotonic(), time.process_time()
     requested = json.loads(sys.stdin.readline())
     available = {"hardware": hardware, "docker": docker, "storage": storage, "services": services, "network": network, "smb": smb, "health": health}
     result = {}
@@ -177,6 +183,10 @@ def main():
                 result[category] = available[category]()
             except Exception:
                 result[category] = {"unavailable": True, "reason": "Collector could not read this category"}
+    import resource
+    result["_collector_metrics"] = {"elapsed_seconds": round(time.monotonic() - started, 3),
+        "self_cpu_seconds": round(time.process_time() - cpu_started, 3),
+        "peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024}
     json.dump(result, sys.stdout)
 
 

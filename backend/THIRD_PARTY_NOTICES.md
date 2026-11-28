@@ -1,0 +1,7 @@
+# Third-party integration notices
+
+Legendary 0.21.1 (`legendary-gl`) is distributed under GNU GPL version 3. Its complete license is included in `licenses/LEGENDARY-COPYING`; upstream source is https://github.com/legendary-gl/legendary (installed package version 0.21.1). The isolated `app/providers/legendary_worker.py` is also explicitly GPL-3.0-only. It invokes Legendary's account/library/catalog API through a short-lived JSON subprocess. Preserve these notices and the corresponding worker/dependency source when redistributing the combined Docker image. Nexus's existing MIT notice does not replace Legendary's GPL obligations. No Playnite or Heroic source was copied into Nexus.
+
+Protocol research: Playnite's EpicAccountClient.cs and PlaytimesResponse.cs document the community library-service playtime endpoint and artifact IDs; EpicLibrary.cs assigns totalTime directly to Playnite's seconds-based Playtime field. Heroic is GPL-3.0-only and demonstrates a headless Legendary backend shared by a separate UI. Its Electron UI, installer, download manager, Wine integration, and launch services are not included in Nexus.
+
+Paramiko 4.0.0 provides the pinned-key SSH transport. Its upstream LGPL license and dependency notices are included with the installed distribution. All dependencies are installed by pip during the Python backend image build. No SSH passwords, private keys, OAuth user tokens, or personal session files are part of the image source.

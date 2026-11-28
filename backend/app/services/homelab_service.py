@@ -1,5 +1,6 @@
 import asyncio
 import json
+import weakref
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
@@ -11,7 +12,8 @@ from app.models.homelab import AvailabilityMonitor, AvailabilitySample, HostSamp
 from app.services.ssh_manager import SSHFailure, ssh_manager
 
 INTERVALS = {"hardware": 30, "docker": 30, "services": 60, "storage": 300, "network": 30, "smb": 60, "health": 900}
-_limits = None
+_runtime_limits = weakref.WeakKeyDictionary()
+_monitor_limits = weakref.WeakKeyDictionary()
 
 
 def credentials(host):
@@ -22,9 +24,24 @@ def credentials(host):
 
 
 async def refresh_host(db, host, force=False):
+    # API refresh, scheduled collection and post-action verification share the
+    # same limits. Separate loops (including tests) must not share asyncio locks.
+    loop = asyncio.get_running_loop()
+    limits, hosts = _runtime_limits.setdefault(loop, (asyncio.Semaphore(2), {}))
+    lock = hosts.setdefault(host.id, asyncio.Lock())
+    async with lock:
+        async with limits:
+            db.refresh(host)
+            await _refresh_host(db, host, force)
+
+
+async def _refresh_host(db, host, force=False):
     now = datetime.now(timezone.utc)
     config = host.config_json or {}
     snapshot = dict(host.snapshot_json or {})
+    retry_at = snapshot.get("monitoring", {}).get("retry_at")
+    if not force and retry_at and now < datetime.fromisoformat(retry_at):
+        return
     timestamps = dict(snapshot.get("timestamps", {}))
     due = []
     for category, seconds in INTERVALS.items():
@@ -39,6 +56,7 @@ async def refresh_host(db, host, force=False):
     host.last_attempt_at = now
     try:
         result = await asyncio.to_thread(ssh_manager.discover, host, credentials(host), due)
+        snapshot["collector_metrics"] = result.pop("_collector_metrics", None)
         for category, data in result.items():
             snapshot[category] = data
             timestamps[category] = now.isoformat()
@@ -50,16 +68,33 @@ async def refresh_host(db, host, force=False):
                     elapsed = (now - datetime.fromisoformat(previous_time)).total_seconds()
                     if elapsed > 0:
                         data["rates"] = {name: {key.replace("_bytes", "_bytes_per_second"): max(0, counters[key] - previous.get(name, {}).get(key, counters[key])) / elapsed for key in ("rx_bytes", "tx_bytes")} for name, counters in data.get("counters", {}).items()}
-            db.add(HostSample(host_id=host.id, observed_at=now, category=category, data_json=data))
+            history_data = data
+            if category == "docker":
+                history_data = {"containers": [{k: x.get(k) for k in ("id", "name", "state", "health", "stats")} for x in data.get("containers", [])]}
+            elif category == "network":
+                history_data = {k: data.get(k) for k in ("counters", "rates", "tailscale")}
+            elif category == "services":
+                history_data = {"services": [{k: x.get(k) for k in ("name", "active", "state")} for x in data.get("services", [])]}
+            db.add(HostSample(host_id=host.id, observed_at=now, category=category, data_json=history_data))
         snapshot["timestamps"] = timestamps
+        snapshot["monitoring"] = {"failures": 0, "retry_at": None}
         host.snapshot_json = snapshot
         host.status, host.last_error, host.last_success_at = "online", None, now
     except SSHFailure as exc:
         host.status, host.last_error = exc.status, str(exc)
+        failures = snapshot.get("monitoring", {}).get("failures", 0) + 1
+        snapshot["monitoring"] = {"failures": failures, "retry_at": (now + timedelta(seconds=min(900, 30 * 2 ** min(failures - 1, 5)))).isoformat()}
+        host.snapshot_json = snapshot
     db.commit()
 
 
 async def check_monitor(db, monitor):
+    limit = _monitor_limits.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(2))
+    async with limit:
+        await _check_monitor(db, monitor)
+
+
+async def _check_monitor(db, monitor):
     import time
     start = time.monotonic()
     error, state = None, "online"
@@ -68,7 +103,7 @@ async def check_monitor(db, monitor):
             async with httpx.AsyncClient(timeout=8, follow_redirects=False) as client:
                 response = await client.get(validate_service_url(monitor.url))
                 # Authenticated applications often return 401/403 while still available.
-                if response.status_code >= 500:
+                if response.status_code >= 400 and response.status_code not in (401, 403):
                     state = "degraded"
         else:
             target = urlparse(monitor.url)

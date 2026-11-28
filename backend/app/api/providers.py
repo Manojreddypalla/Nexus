@@ -25,7 +25,7 @@ class CreateProviderRequest(BaseModel):
     base_url: Optional[str] = None
     credentials: Dict[str, Any] = Field(default_factory=dict)
     config_json: Dict[str, Any] = Field(default_factory=dict)
-    sync_interval_minutes: int = Field(default=60, ge=0, le=10080)
+    sync_interval_minutes: Optional[int] = Field(default=None, ge=0, le=10080)
 
 
 class TestDraftProviderRequest(BaseModel):
@@ -201,7 +201,7 @@ def create_provider(
         base_url=validated_url,
         encrypted_credentials=enc,
         config_json=payload.config_json,
-        sync_interval_minutes=payload.sync_interval_minutes,
+        sync_interval_minutes=payload.sync_interval_minutes if payload.sync_interval_minutes is not None else (30 if payload.provider_type == "steam" else 60),
     )
     db.add(conn)
     db.flush()
@@ -239,6 +239,8 @@ def update_provider(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     if payload.credentials is not None:
+        if conn.provider_type == "epic":
+            raise HTTPException(status_code=400, detail="Use Epic's browser reauthentication flow to change Epic credentials")
         existing_creds = {}
         if conn.encrypted_credentials:
             try:
@@ -248,7 +250,12 @@ def update_provider(
         merged = {**existing_creds, **_clean_credentials(payload.credentials)}
         conn.encrypted_credentials = encrypt_secret(json.dumps(merged))
     if payload.config_json is not None:
-        conn.config_json = payload.config_json
+        if conn.provider_type == "epic":
+            if any(k not in {"fetch_achievements", "fetch_cloud_metadata"} or not isinstance(v, bool) for k, v in payload.config_json.items()):
+                raise HTTPException(status_code=400, detail="Only Epic achievement/cloud metadata preferences can be edited; reauthenticate to change account identity")
+            conn.config_json = {**(conn.config_json or {}), **payload.config_json}
+        else:
+            conn.config_json = payload.config_json
     if payload.is_enabled is not None:
         conn.is_enabled = payload.is_enabled
         conn.is_disconnected = not payload.is_enabled

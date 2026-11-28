@@ -43,6 +43,10 @@ def sync_epic_game(db, conn, item, entry):
     raw = {**entry.get("raw", {})}
     if not raw.get("achievements") and previous.get("achievements"):
         raw["achievements"] = previous["achievements"]
+        raw["achievements_fetched_at"] = previous.get("achievements_fetched_at")
+    if not raw.get("catalog") and previous.get("catalog"):
+        raw["catalog"] = previous["catalog"]
+        raw["catalog_fetched_at"] = previous.get("catalog_fetched_at")
     ownership.metadata_json = raw
     ownership.is_owned = True
     overrides = {x.field_name for x in db.scalars(select(MetadataOverride).where(MetadataOverride.library_item_id == item.id))}
@@ -57,7 +61,7 @@ def sync_epic_game(db, conn, item, entry):
     # achievement data is kept independently when a game's schema is unsupported.
     data = (raw.get("achievements") or {}).get("data") or {}
     game_records = (data.get("PlayerAchievement") or {}).get("playerAchievementGameRecordsBySandbox") or {}
-    achievements = [x.get("playerAchievement") or {} for record in game_records.get("records", []) for x in record.get("playerAchievements", [])]
+    achievements = [x.get("playerAchievement") or {} for record in (game_records.get("records") or []) for x in (record.get("playerAchievements") or [])]
     for achievement in achievements:
         key = achievement.get("achievementName")
         if not key:

@@ -93,3 +93,5 @@ __all__ = [
 ]
 
 from app.models.provider_gaming import GameProviderOwnership, ProviderAuthAttempt, ProviderSyncLease
+
+from app.models.homelab import ManagedHost, HostSample, AvailabilityMonitor, AvailabilitySample, ManagementAudit, ManagementApproval

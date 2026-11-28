@@ -4,10 +4,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import epic, analytics, artwork, auth, collections, gaming, library, media_progress, providers, read, system, watch
+from app.api import homelab, epic, analytics, artwork, auth, collections, gaming, library, media_progress, providers, read, system, watch
 from app.core.config import get_settings
 from app.core.database import Base, engine
 from app.jobs.sync_scheduler import sync_scheduler_loop
+from app.services.homelab_service import homelab_loop
 import app.models  # noqa: F401
 
 
@@ -19,11 +20,17 @@ async def lifespan(app: FastAPI):
 
     stop_event = asyncio.Event()
     scheduler_task = asyncio.create_task(sync_scheduler_loop(stop_event))
+    homelab_task = asyncio.create_task(homelab_loop(stop_event))
     try:
         yield
     finally:
         stop_event.set()
         scheduler_task.cancel()
+        homelab_task.cancel()
+        try:
+            await homelab_task
+        except asyncio.CancelledError:
+            pass
         try:
             await scheduler_task
         except asyncio.CancelledError:
@@ -60,6 +67,7 @@ app.add_middleware(
 )
 
 API_PREFIX = "/api/v1"
+app.include_router(homelab.router, prefix=API_PREFIX)
 app.include_router(epic.router, prefix=API_PREFIX)
 app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(library.router, prefix=API_PREFIX)

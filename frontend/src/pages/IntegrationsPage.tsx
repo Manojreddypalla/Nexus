@@ -33,7 +33,7 @@ export const IntegrationsPage: React.FC = () => {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [steamId, setSteamId] = useState("");
-  const [syncInterval, setSyncInterval] = useState(60);
+  const [syncInterval, setSyncInterval] = useState(30);
 
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -91,7 +91,7 @@ export const IntegrationsPage: React.FC = () => {
     setUsername("");
     setPassword("");
     setSteamId("");
-    setSyncInterval(60);
+    setSyncInterval(30);
     setTestResult(null);
   };
 
@@ -322,6 +322,7 @@ export const IntegrationsPage: React.FC = () => {
                     key={t}
                     onClick={() => {
                       setPtype(t);
+                      setSyncInterval(t === "steam" ? 30 : 60);
                       setTestResult(null);
                       setErrorMsg(null);
                     }}

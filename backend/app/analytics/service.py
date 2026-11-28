@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models.core import ExternalIdentifier, LibraryItem, ProviderConnection, Rating, User
 from app.models.gaming import Game, GamingSession
+from app.models.provider_gaming import GameProviderOwnership
 from app.models.infrastructure import ActivityEvent
 from app.models.reading import Book, ReadingProgress, ReadingSeries, ReadingSession
 from app.services.reading_service import reading_states
@@ -150,7 +151,9 @@ def get_dashboard_summary(db: Session, user_id: str, activity_days: int = 30) ->
     active_playthroughs = [it for it in games if it.status in ("playing", "replaying")]
     completed_games = [it for it in games if it.status in ("completed", "100_completed")]
     previously_played = [it for it in games if game_records.get(it.id) and game_records[it.id].effective_playtime_seconds > 0]
-    unplayed_games = [it for it in games if not game_records.get(it.id) or game_records[it.id].effective_playtime_seconds == 0]
+    epic_known = set(db.scalars(select(GameProviderOwnership.game_id).where(GameProviderOwnership.playtime_seconds.is_not(None))))
+    unknown_playtime = {it.id for it in games if it.source == "epic" and it.id not in epic_known and (not game_records.get(it.id) or game_records[it.id].effective_playtime_seconds == 0)}
+    unplayed_games = [it for it in games if it.id not in unknown_playtime and (not game_records.get(it.id) or game_records[it.id].effective_playtime_seconds == 0)]
 
     most_played = sorted(
         [it for it in games if game_records.get(it.id) and game_records[it.id].effective_playtime_seconds > 0],
@@ -251,6 +254,7 @@ def get_dashboard_summary(db: Session, user_id: str, activity_days: int = 30) ->
             "previously_played": len(previously_played),
             "completed": len(completed_games),
             "unplayed": len(unplayed_games),
+            "unknown_playtime_games": len(unknown_playtime),
             "backlog": sum(1 for it in games if it.status == "backlog"),
             "most_played": [
                 {

@@ -67,7 +67,7 @@ async def finish_auth(payload: FinishAuth, user: User = Depends(get_current_user
     changed = db.execute(update(ProviderAuthAttempt).where(
         ProviderAuthAttempt.id == key, ProviderAuthAttempt.consumed.is_(False),
         ProviderAuthAttempt.expires_at > datetime.now(timezone.utc),
-    ).values(consumed=True)).rowcount
+    ).values(consumed=True).execution_options(synchronize_session=False)).rowcount
     db.commit()
     if not changed:
         raise HTTPException(status_code=400, detail="Epic sign-in expired or was already used. Start again.")
@@ -87,6 +87,8 @@ async def finish_auth(payload: FinishAuth, user: User = Depends(get_current_user
         auth = await provider.worker("authorize", code=code)
     except EpicError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    if conn and conn.config_json.get("account", {}).get("id") != auth["account"]["id"]:
+        raise HTTPException(status_code=400, detail="Reauthenticate with the Epic account already linked to this connection")
     if conn is None:
         candidates = db.scalars(select(ProviderConnection).where(ProviderConnection.user_id == user.id, ProviderConnection.provider_type == "epic")).all()
         conn = next((c for c in candidates if c.config_json.get("account", {}).get("id") == auth["account"]["id"]), None)
@@ -108,13 +110,17 @@ def epic_status(conn_id: str, user: User = Depends(get_current_user), db: Sessio
     if not conn or conn.user_id != user.id or conn.provider_type != "epic":
         raise HTTPException(status_code=404, detail="Epic connection not found")
     owned = db.scalars(select(GameProviderOwnership).where(GameProviderOwnership.provider_connection_id == conn_id)).all()
+    games = {}
+    for record in owned:
+        games.setdefault(record.game_id, []).append(record.playtime_seconds)
+    known = [max(x for x in values if x is not None) for values in games.values() if any(x is not None for x in values)]
     latest = db.scalar(select(SynchronizationJob).where(SynchronizationJob.provider_connection_id == conn_id).order_by(SynchronizationJob.started_at.desc()).limit(1))
     next_at = None
     if conn.last_sync_at and conn.sync_interval_minutes > 0 and not conn.is_paused and not conn.is_disconnected:
         next_at = (conn.last_sync_at + timedelta(minutes=conn.sync_interval_minutes)).isoformat()
     return {"account": conn.config_json.get("account"), "authentication_status": "disconnected" if conn.is_disconnected else conn.config_json.get("authentication_status", "unknown"),
-            "imported_games": len(owned), "games_with_playtime": sum(o.playtime_seconds is not None for o in owned),
-            "imported_playtime_seconds": sum(o.playtime_seconds for o in owned if o.playtime_seconds is not None) if any(o.playtime_seconds is not None for o in owned) else None,
+            "imported_games": len(games), "owned_app_records": len(owned), "games_with_playtime": len(known),
+            "imported_playtime_seconds": sum(known) if known else None,
             "next_sync_at": next_at, "last_sync_at": conn.last_sync_at,
             "job": {"status": latest.status, "items_processed": latest.items_processed, "started_at": latest.started_at} if latest else None,
             "sync_details": conn.config_json.get("sync_details", {}),

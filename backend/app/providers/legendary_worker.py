@@ -24,6 +24,7 @@ def optional(call, unavailable, name):
 
 
 def run(payload):
+    deadline = time.monotonic() + 510
     api = EPCAPI(timeout=15)
     try:
         operation = payload["operation"]
@@ -81,8 +82,10 @@ def run(payload):
             return data
         times = optional(playtime, unavailable, "historical_playtime")
         cache = payload.get("catalog_cache") or {}
+        achievement_cache = payload.get("achievement_cache") or {}
         catalogs = {}
         achievements = {}
+        fetched = {"catalog": {}, "achievements": {}}
         seen = set()
         for record in records:
             app = record.get("appName")
@@ -90,21 +93,50 @@ def run(payload):
             if not app or not namespace or not item or app in seen or namespace == "ue":
                 continue
             seen.add(app)
-            catalog = cache.get(app)
-            if not catalog:
+            cached = cache.get(app) or {}
+            catalog = cached.get("data")
+            fetched["catalog"][app] = cached.get("fetched_at")
+            if not catalog and time.monotonic() < deadline:
                 catalog = optional(lambda: api.get_game_info(namespace, item), unavailable, f"metadata:{app}")
+                if catalog:
+                    fetched["catalog"][app] = datetime.now(timezone.utc).isoformat()
+            elif not catalog:
+                unavailable.append("metadata_time_budget")
+            if not catalog:
+                fallback = (payload.get("catalog_fallback") or {}).get(app) or {}
+                catalog = fallback.get("data")
+                fetched["catalog"][app] = fallback.get("fetched_at")
             catalogs[app] = catalog or {}
-            if payload.get("fetch_achievements") and app not in cache:
-                achievements[app] = optional(lambda: api.get_game_achievements_user(namespace), unavailable, f"achievements:{app}")
+            cached_achievements = achievement_cache.get(app) or {}
+            if payload.get("fetch_achievements") and cached_achievements:
+                achievements[app] = cached_achievements["data"]
+                fetched["achievements"][app] = cached_achievements["fetched_at"]
+            elif payload.get("fetch_achievements") and time.monotonic() < deadline:
+                def game_achievements():
+                    data = api.get_game_achievements_user(namespace)
+                    if data.get("errors"):
+                        raise ValueError("Achievement API not available for this game")
+                    return data
+                achievements[app] = optional(game_achievements, unavailable, f"achievements:{app}")
+                if achievements[app]:
+                    fetched["achievements"][app] = datetime.now(timezone.utc).isoformat()
+            elif payload.get("fetch_achievements"):
+                unavailable.append("achievements_time_budget")
         cloud = None
         if payload.get("fetch_cloud_metadata"):
             data = optional(api.get_user_cloud_saves, unavailable, "cloud_save_metadata")
             # Signed URLs are credentials; keep only names/sizes/dates.
-            if data:
-                cloud = [{k: v for k, v in x.items() if k in ("filename", "lastModified", "size", "hash")} for x in data.get("files", [])] if isinstance(data.get("files"), list) else None
+            if isinstance(data, dict):
+                files = data.get("files")
+                if isinstance(files, dict):
+                    cloud = [{"filename": name, **{k: v for k, v in metadata.items() if k in ("lastModified", "size", "hash")}} for name, metadata in files.items() if isinstance(metadata, dict)]
+                elif isinstance(files, list):
+                    cloud = [{k: v for k, v in x.items() if k in ("filename", "lastModified", "size", "hash")} for x in files if isinstance(x, dict)]
+                else:
+                    unavailable.append("cloud_save_metadata_format")
         return {"records": records, "catalogs": catalogs, "assets": assets,
                 "playtime": times, "entitlements": entitlements, "achievements": achievements,
-                "cloud_metadata": cloud, "unavailable": sorted(set(unavailable))}
+                "cloud_metadata": cloud, "fetched_at": fetched, "unavailable": sorted(set(unavailable))}
     finally:
         api.session.close()
         api.unauth_session.close()

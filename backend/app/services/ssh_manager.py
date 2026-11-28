@@ -48,6 +48,21 @@ class SSHManager:
     def __init__(self):
         self.pool = {}
         self.guard = threading.RLock()
+        self.stream_counts = {}
+
+    def reserve_stream(self, host_id):
+        with self.guard:
+            if sum(self.stream_counts.values()) >= 4 or self.stream_counts.get(host_id, 0) >= 2:
+                raise SSHFailure("busy", "SSH streaming limit reached; close an existing terminal or live log")
+            self.stream_counts[host_id] = self.stream_counts.get(host_id, 0) + 1
+        def release():
+            with self.guard:
+                remaining = self.stream_counts.get(host_id, 1) - 1
+                if remaining:
+                    self.stream_counts[host_id] = remaining
+                else:
+                    self.stream_counts.pop(host_id, None)
+        return release
 
     def disconnect(self, host_id):
         with self.guard:
@@ -95,21 +110,37 @@ class SSHManager:
     def run(self, host, credentials, command, input_text=None, timeout=45):
         client, lock = self.connect(host, credentials)
         with lock:
+            channel = None
             try:
                 stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
+                channel = stdout.channel
                 if input_text:
                     stdin.write(input_text)
                     stdin.flush()
                 stdin.channel.shutdown_write()
-                text = stdout.read(2_000_001)
-                error = stderr.read(64_001)
-                code = stdout.channel.recv_exit_status()
-                if len(text) > 2_000_000:
-                    raise SSHFailure("response_too_large", "SSH response exceeded the configured limit")
-                return code, text.decode("utf-8", errors="replace"), error.decode("utf-8", errors="replace")
+                # Drain both streams together: a full stderr window must never
+                # deadlock stdout collection or recv_exit_status.
+                text, error = bytearray(), bytearray()
+                deadline = time.monotonic() + timeout
+                while True:
+                    if channel.recv_ready():
+                        text.extend(channel.recv(32768))
+                    if channel.recv_stderr_ready():
+                        error.extend(channel.recv_stderr(8192))
+                    if len(text) > 2_000_000 or len(error) > 64_000:
+                        raise SSHFailure("response_too_large", "SSH response exceeded the configured limit")
+                    if channel.exit_status_ready() and not channel.recv_ready() and not channel.recv_stderr_ready():
+                        break
+                    if time.monotonic() >= deadline:
+                        raise socket.timeout()
+                    time.sleep(0.01)
+                return channel.recv_exit_status(), text.decode("utf-8", errors="replace"), error.decode("utf-8", errors="replace")
             except (socket.timeout, OSError, paramiko.SSHException):
                 self.disconnect(host.id)
                 raise SSHFailure("connection_lost", "SSH connection was interrupted or timed out; monitoring will retry")
+            finally:
+                if channel:
+                    channel.close()
 
     def discover(self, host, credentials, categories):
         source = Path(__file__).with_name("host_probe.py").read_text(encoding="utf-8")

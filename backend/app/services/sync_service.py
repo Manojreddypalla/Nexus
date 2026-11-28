@@ -1,5 +1,7 @@
 import json
 import uuid
+import traceback
+from pathlib import Path
 from sqlalchemy import delete, update
 from sqlalchemy.exc import IntegrityError
 from datetime import datetime, timedelta, timezone
@@ -24,7 +26,7 @@ from app.models.infrastructure import Service, SynchronizationJob, Synchronizati
 from app.models.reading import Book, ReadingProgress, ReadingProgressSnapshot, ReadingSeries
 from app.models.watching import Episode, JellyfinQueueItem, Movie, Season, TelevisionSeries, WatchProgress
 from app.providers import PROVIDER_REGISTRY
-from app.models.provider_gaming import ProviderSyncLease
+from app.models.provider_gaming import GameProviderOwnership, ProviderSyncLease
 from app.services.epic_service import sync_epic_game
 from app.providers.epic import EpicError
 from app.services.activity_service import record_activity
@@ -62,7 +64,7 @@ async def run_provider_sync(db, conn, sync_mode="incremental", provider_instance
     token = str(uuid.uuid4())
     changed = db.execute(update(ProviderSyncLease).where(
         ProviderSyncLease.connection_id == conn.id, ProviderSyncLease.expires_at < now
-    ).values(token=token, expires_at=now + timedelta(minutes=20))).rowcount
+    ).values(token=token, expires_at=now + timedelta(minutes=20)).execution_options(synchronize_session=False)).rowcount
     if not changed:
         try:
             with db.begin_nested():
@@ -132,11 +134,20 @@ async def _run_provider_sync(
             conn.encrypted_credentials = encrypt_secret(json.dumps(auth["credentials"]))
             conn.config_json = {**(conn.config_json or {}), "account": auth["account"], "authentication_status": "connected"}
             db.commit()  # Persist rotating refresh tokens before optional metadata calls.
-            cached = db.scalars(select(ImportedMetadata).where(ImportedMetadata.provider_type == "epic")).all()
-            provider_instance.catalog_cache = {
-                x.data_json.get("library", {}).get("appName"): x.data_json.get("catalog")
-                for x in cached if x.synced_at and (datetime.now(timezone.utc) - (x.synced_at.replace(tzinfo=timezone.utc) if x.synced_at.tzinfo is None else x.synced_at)) < timedelta(days=7)
-            }
+            cached = db.scalars(select(GameProviderOwnership).where(GameProviderOwnership.provider_connection_id == conn.id)).all()
+            now = datetime.now(timezone.utc)
+            provider_instance.catalog_cache = {}
+            provider_instance.catalog_fallback = {}
+            provider_instance.achievement_cache = {}
+            for owned in cached:
+                raw = owned.metadata_json or {}
+                if raw.get("catalog"):
+                    provider_instance.catalog_fallback[owned.external_id] = {"data": raw["catalog"], "fetched_at": raw.get("catalog_fetched_at")}
+                for name, ttl, target in (("catalog", timedelta(days=7), provider_instance.catalog_cache),
+                                          ("achievements", timedelta(hours=24), provider_instance.achievement_cache)):
+                    stamp = _parse_iso_dt(raw.get(name + "_fetched_at"))
+                    if raw.get(name) and stamp and now - stamp < ttl:
+                        target[owned.external_id] = {"data": raw[name], "fetched_at": stamp.isoformat()}
         # 1. Discover & upsert ProviderLibrary rows for Jellyfin / Komga
         lib_map: Dict[str, ProviderLibrary] = {}
         if conn.provider_type in ("jellyfin", "komga") and hasattr(provider_instance, "fetch_libraries"):
@@ -430,6 +441,10 @@ async def _run_provider_sync(
             job.error_summary = err_msg
             job.finished_at = datetime.now(timezone.utc)
             db.add(SynchronizationLog(job_id=job.id, level="error", message=err_msg))
+            frames = traceback.extract_tb(exc.__traceback__)
+            if frames:
+                frame = frames[-1]
+                db.add(SynchronizationLog(job_id=job.id, level="error", message=f"Failure location: {frame.name} ({Path(frame.filename).name}:{frame.lineno})"))
         if conn_obj:
             if conn_obj.provider_type == "epic" and isinstance(exc, EpicError) and exc.code in ("reauthentication_required", "account_mismatch"):
                 conn_obj.config_json = {**(conn_obj.config_json or {}), "authentication_status": exc.code}
