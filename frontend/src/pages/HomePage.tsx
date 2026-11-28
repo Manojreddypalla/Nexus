@@ -164,25 +164,27 @@ export const HomePage: React.FC = () => {
         {isVisible("gaming_summary") && (
           <div
             onClick={() => navigate("/gaming/all")}
-            className="cursor-pointer rounded-2xl border border-zinc-800/80 bg-[#111115] p-5 transition hover:border-indigo-500/40"
+            className="cursor-pointer rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#15151e] to-[#0f0f14] p-5 shadow-lg shadow-black/30 transition hover:border-indigo-500/40"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">PC Gaming</span>
-              <Gamepad2 className="h-4 w-4 text-indigo-400" />
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">PC Gaming</span>
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400">
+                <Gamepad2 className="h-4 w-4" />
+              </div>
             </div>
             {dash.gaming.total_games === 0 ? (
               <p className="mt-3 text-xs text-zinc-500">Your gaming library is empty. Add a game or connect Steam.</p>
             ) : (
               <>
-                <div className="mt-3 text-3xl font-bold text-white">{formatDurationFull(dash.gaming.total_playtime_seconds)}</div>
+                <div className="mt-2.5 text-3xl font-bold tracking-tight text-white">{formatDurationFull(dash.gaming.total_playtime_seconds)}</div>
                 <div className="mt-1 text-[11px] text-zinc-500">
-                  Steam: {formatHours(dash.gaming.steam_playtime_seconds)} · Manual: {formatHours(dash.gaming.manual_sessions_seconds)}
+                  Steam {formatHours(dash.gaming.steam_playtime_seconds)} · Manual {formatHours(dash.gaming.manual_sessions_seconds)}
                 </div>
-                <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-400">
-                  <span>{dash.gaming.total_games} Games</span>
-                  <span>· {dash.gaming.previously_played ?? 0} Previously Played</span>
-                  <span>· {dash.gaming.currently_playing} Playing</span>
-                  <span>· {dash.gaming.completed} Completed</span>
+                <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] text-zinc-300">
+                  <span className="rounded-full bg-white/[0.05] px-2.5 py-0.5">{dash.gaming.total_games} Games</span>
+                  <span className="rounded-full bg-white/[0.05] px-2.5 py-0.5">{dash.gaming.previously_played ?? 0} Played</span>
+                  <span className="rounded-full bg-indigo-500/15 text-indigo-300 px-2.5 py-0.5">{dash.gaming.currently_playing} Playing</span>
+                  <span className="rounded-full bg-emerald-500/15 text-emerald-300 px-2.5 py-0.5">{dash.gaming.completed} Done</span>
                 </div>
               </>
             )}
@@ -191,21 +193,23 @@ export const HomePage: React.FC = () => {
 
         {isVisible("jellyfin_summary") && (
           <div
-            onClick={() => navigate("/system/integrations")}
-            className="cursor-pointer rounded-2xl border border-zinc-800/80 bg-[#111115] p-5 transition hover:border-emerald-500/40"
+            onClick={() => navigate("/watch/all")}
+            className="cursor-pointer rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#131918] to-[#0f0f14] p-5 shadow-lg shadow-black/30 transition hover:border-emerald-500/40"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">Jellyfin / Watch</span>
-              <Film className="h-4 w-4 text-emerald-400" />
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Jellyfin / Watch</span>
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                <Film className="h-4 w-4" />
+              </div>
             </div>
             {dash.watching.total_movies + dash.watching.total_shows === 0 ? (
               <p className="mt-3 text-xs text-zinc-500">No Jellyfin media synced yet. Configure your server in Integrations.</p>
             ) : (
               <>
-                <div className="mt-3 text-3xl font-bold text-white">{dash.watching.total_movies + dash.watching.total_shows} Titles</div>
-                <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-400">
-                  <span>{dash.watching.movies_watched}/{dash.watching.total_movies} Movies Watched</span>
-                  <span>· {dash.watching.total_shows} Series</span>
+                <div className="mt-2.5 text-3xl font-bold tracking-tight text-white">{dash.watching.total_movies + dash.watching.total_shows} Titles</div>
+                <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] text-zinc-300">
+                  <span className="rounded-full bg-white/[0.05] px-2.5 py-0.5">{dash.watching.movies_watched}/{dash.watching.total_movies} Movies Watched</span>
+                  <span className="rounded-full bg-emerald-500/15 text-emerald-300 px-2.5 py-0.5">{dash.watching.total_shows} Series</span>
                 </div>
               </>
             )}
@@ -215,21 +219,23 @@ export const HomePage: React.FC = () => {
         {isVisible("komga_summary") && (
           <div
             onClick={() => navigate("/read/all")}
-            className="cursor-pointer rounded-2xl border border-zinc-800/80 bg-[#111115] p-5 transition hover:border-amber-500/40"
+            className="cursor-pointer rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#191713] to-[#0f0f14] p-5 shadow-lg shadow-black/30 transition hover:border-amber-500/40"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">Komga / Reading</span>
-              <BookOpen className="h-4 w-4 text-amber-400" />
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Komga / Reading</span>
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+                <BookOpen className="h-4 w-4" />
+              </div>
             </div>
             {dash.reading.total_manga + dash.reading.total_comics === 0 ? (
               <p className="mt-3 text-xs text-zinc-500">No Komga server connected. Connect your reading library.</p>
             ) : (
               <>
-                <div className="mt-3 text-3xl font-bold text-white">{dash.reading.books_completed} Books Read</div>
-                <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-400">
-                  <span>{dash.reading.total_manga + dash.reading.total_comics} Series</span>
-                  <span>· {dash.reading.currently_reading} Reading</span>
-                  <span>· {dash.reading.total_books} Books</span>
+                <div className="mt-2.5 text-3xl font-bold tracking-tight text-white">{dash.reading.books_completed} Books Read</div>
+                <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] text-zinc-300">
+                  <span className="rounded-full bg-white/[0.05] px-2.5 py-0.5">{dash.reading.total_manga + dash.reading.total_comics} Series</span>
+                  <span className="rounded-full bg-amber-500/15 text-amber-300 px-2.5 py-0.5">{dash.reading.currently_reading} Reading</span>
+                  <span className="rounded-full bg-white/[0.05] px-2.5 py-0.5">{dash.reading.total_books} Books</span>
                 </div>
               </>
             )}

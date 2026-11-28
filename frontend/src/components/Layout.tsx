@@ -259,7 +259,7 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
   ];
 
   return (
-    <div className="flex min-h-screen bg-[#09090b] text-zinc-100">
+    <div className="flex min-h-screen bg-[#09090b] bg-[radial-gradient(ellipse_at_top,_rgba(99,102,241,0.10),_transparent_50%)] text-zinc-100">
       {/* Desktop & Tablet Sidebar / Rail */}
       <aside
         className={`hidden md:flex sticky top-0 h-screen flex-col border-r border-zinc-800/80 bg-[#0d0d11] transition-all duration-200 ${
@@ -334,19 +334,26 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
       </aside>
 
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex min-h-14 pt-safe items-center justify-between border-b border-white/10 bg-[#09090b]/70 px-4 md:px-6 backdrop-blur-xl">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/[0.06] bg-[#09090b]/80 px-4 py-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] md:px-6 backdrop-blur-xl">
+          <button
+            type="button"
+            onClick={() => navigate("/")}
+            className="flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 font-bold text-white text-sm shadow-lg shadow-indigo-500/25"
+          >
+            N
+          </button>
           <button
             onClick={() => setPaletteOpen(true)}
-            className="flex w-full max-w-md items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+            className="flex w-full max-w-md items-center justify-between rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs text-zinc-400 hover:border-white/20 hover:text-zinc-200"
           >
-            <span className="flex items-center gap-2">
-              <Search className="h-3.5 w-3.5" />
-              Search library or jump anywhere...
+            <span className="flex items-center gap-2 truncate">
+              <Search className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Search library or jump anywhere...</span>
             </span>
             <kbd className="hidden sm:inline rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">Ctrl+K</kbd>
           </button>
-          <div className="ml-4 flex items-center gap-2 text-xs text-zinc-500">
-            <span className="hidden sm:inline">Nexus v0.3</span>
+          <div className="hidden md:flex ml-4 items-center gap-2 text-xs text-zinc-500">
+            <span>Nexus v0.3</span>
           </div>
         </header>
 
@@ -375,38 +382,40 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
           </div>
         )}
 
-        <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6">
+        <main className="flex-1 p-4 md:p-6 pb-28 md:pb-6">
           <Outlet />
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-white/10 bg-[#09090b]/75 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl">
-        {[
-          { label: "Home", to: "/", icon: Home },
-          { label: "Games", to: "/gaming/all", icon: Gamepad2 },
-          { label: "Watch", to: "/watch/all", icon: Film },
-          { label: "Read", to: "/read/all", icon: BookOpen },
-          { label: "More", to: "/more", icon: Menu },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          return (
-            <NavLink
-              key={tab.to}
-              to={tab.to}
-              end={tab.to === "/"}
-              className={({ isActive }) =>
-                `flex min-h-[44px] min-w-[56px] flex-col items-center justify-center gap-0.5 rounded-lg px-2.5 py-1 text-[11px] font-medium ${
-                  isActive ? "text-indigo-400" : "text-zinc-400"
-                }`
-              }
-            >
-              <Icon className="h-5 w-5" />
-              <span>{tab.label}</span>
-            </NavLink>
-          );
-        })}
-      </nav>
+      {/* Modern Floating Mobile Bottom Dock */}
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-events-none">
+        <nav className="pointer-events-auto mx-auto max-w-md flex items-center justify-around rounded-2xl border border-white/10 bg-[#12121a]/90 p-1.5 backdrop-blur-2xl shadow-[0_12px_40px_rgba(0,0,0,0.8)]">
+          {[
+            { label: "Home", to: "/", icon: Home },
+            { label: "Games", to: "/gaming/all", icon: Gamepad2 },
+            { label: "Watch", to: "/watch/all", icon: Film },
+            { label: "Read", to: "/read/all", icon: BookOpen },
+            { label: "More", to: "/more", icon: Menu },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <NavLink
+                key={tab.to}
+                to={tab.to}
+                end={tab.to === "/"}
+                className={({ isActive }) =>
+                  `flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[11px] font-medium transition ${
+                    isActive ? "bg-indigo-500/20 text-indigo-300" : "text-zinc-400 hover:text-zinc-200"
+                  }`
+                }
+              >
+                <Icon className="h-[18px] w-[18px]" />
+                <span>{tab.label}</span>
+              </NavLink>
+            );
+          })}
+        </nav>
+      </div>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
