@@ -1,12 +1,43 @@
 # Nexus — Personal Entertainment & Homelab
 
-Nexus is a self-hosted, single-user platform for **gaming** (Steam, browser-authenticated Epic Games and standalone titles), **watching** (Jellyfin), **reading** (Komga) and **home-server monitoring**. The React website and Capacitor Android application share one FastAPI backend and PostgreSQL database.
+**Your games, movies, books, and homelab in one self-hosted dashboard.**
 
-Everyday library administration—item editing, metadata overrides, artwork uploads, playtime adjustments, provider connections, library visibility, activity and JSON/CSV exports—is managed through the website. Full PostgreSQL backups use the operator procedure in the deployment guide.
+Nexus brings Steam and Epic Games, Jellyfin, Komga, and home-server monitoring into a single personal workspace. Track your progress, organize your libraries, explore recorded activity, and check your infrastructure from the website or Android app. Both clients share a FastAPI backend and PostgreSQL database.
 
-Home Server adds eleven web views for telemetry, multiple hosts, Docker, Compose, system services, storage, network, SMB, SSH, logs and history. Monitoring is read-only by default. Management requires explicit enablement, confirmation, a fresh Nexus password and verified resulting state. Missing provider fields and unobserved time remain unknown; no fictional play sessions or infrastructure data are generated.
+[Download Android APK](https://github.com/Manojreddypalla/Nexus/releases/tag/v0.3.0) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Documentation](docs/README.md)
 
-The website and Android application share the same API. Preserve Android-specific behavior when modifying shared React files.
+[![Nexus dashboard with gaming, watching, reading, recorded activity, and most-played games](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png)
+
+## What you can do
+
+| Area | Features |
+| --- | --- |
+| Gaming | Steam and Epic Games libraries, standalone titles, provider playtime, manual sessions, favorites, and backlog tracking |
+| Watching | Jellyfin movies and series, playback progress, continue watching, next up, and watchlists |
+| Reading | Komga libraries, series and book covers, reading progress, and reading lists |
+| Statistics | Gaming, watching, and reading summaries, activity calendars, dated charts, and provider-aware totals |
+| Home server | Eleven views covering host telemetry, Docker, Compose, system services, storage, network, SMB, SSH, logs, and availability history |
+| Personal library | Metadata overrides, uploaded artwork, collections, ratings, reviews, and JSON/CSV exports |
+
+Your edits and uploaded artwork are preserved during provider synchronization. Monitoring is read-only by default; management requires explicit enablement, confirmation, and fresh password verification. Statistics distinguish recorded activity from imported lifetime totals.
+
+## Screenshots
+
+The dashboard is shown above. These additional views show the web interface in a running installation; library totals and monitoring values vary by setup. Select an image to open the full screenshot.
+
+| Games library | Watch library |
+| --- | --- |
+| [![PC games library with artwork, playtime, provider labels, and playing status](docs/screenshots/games-library.png)](docs/screenshots/games-library.png) | [![Jellyfin movie and series library with covers, ratings, and watch progress](docs/screenshots/watch-library.png)](docs/screenshots/watch-library.png) |
+
+| Reading library | Statistics and analytics |
+| --- | --- |
+| [![Komga manga and comic series with covers, book counts, and reading progress](docs/screenshots/reading-library.png)](docs/screenshots/reading-library.png) | [![Statistics overview with gaming, watching, reading, an activity calendar, and monthly activity](docs/screenshots/statistics.png)](docs/screenshots/statistics.png) |
+
+### Home server overview
+
+CPU and memory history, Docker workloads, host details, storage, and application availability share the same interface.
+
+[![Home server overview with CPU and memory telemetry, Docker workloads, host details, and history](docs/screenshots/homelab-overview.png)](docs/screenshots/homelab-overview.png)
 
 ## Android download
 

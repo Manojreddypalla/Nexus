@@ -2,6 +2,8 @@
 
 All project guides are maintained in this directory. Start with the [project README](../README.md) for an overview and quick start. The API contract and integration handoff describe implemented behavior; verification reports retain their dated observations.
 
+For a visual tour of the dashboard, libraries, analytics, and homelab interface, see the [screenshot gallery](../README.md#screenshots).
+
 ## Use and operate
 
 1. [Project README](../README.md): prerequisites, ports, development environment and verification commands.
