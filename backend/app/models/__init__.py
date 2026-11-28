@@ -8,8 +8,10 @@ from app.models.core import (
     LibraryItemTag,
     MetadataOverride,
     ProviderConnection,
+    ProviderLibrary,
     Rating,
     Review,
+    SuppressedLibraryItem,
     Tag,
     User,
     UserPreference,
@@ -26,6 +28,7 @@ from app.models.infrastructure import (
     ActivityEvent,
     Server,
     Service,
+    SuppressedActivityEvent,
     SynchronizationJob,
     SynchronizationLog,
 )
@@ -38,6 +41,7 @@ from app.models.reading import (
 )
 from app.models.watching import (
     Episode,
+    JellyfinQueueItem,
     Movie,
     Season,
     TelevisionSeries,
@@ -49,6 +53,7 @@ __all__ = [
     "User",
     "UserPreference",
     "ProviderConnection",
+    "ProviderLibrary",
     "LibraryItem",
     "ExternalIdentifier",
     "ImportedMetadata",
@@ -58,6 +63,7 @@ __all__ = [
     "LibraryItemTag",
     "Rating",
     "Review",
+    "SuppressedLibraryItem",
     "Collection",
     "CollectionItem",
     "Game",
@@ -70,6 +76,7 @@ __all__ = [
     "TelevisionSeries",
     "Season",
     "Episode",
+    "JellyfinQueueItem",
     "WatchProgress",
     "WatchSession",
     "ReadingSeries",
@@ -80,6 +87,11 @@ __all__ = [
     "Server",
     "Service",
     "ActivityEvent",
+    "SuppressedActivityEvent",
     "SynchronizationJob",
     "SynchronizationLog",
 ]
+
+from app.models.provider_gaming import GameProviderOwnership, ProviderAuthAttempt, ProviderSyncLease
+
+from app.models.homelab import ManagedHost, HostSample, AvailabilityMonitor, AvailabilitySample, ManagementAudit, ManagementApproval

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models.core import LibraryItem
 from app.models.gaming import Game, GamingSession, PlaytimeAdjustment
+from app.models.provider_gaming import GameProviderOwnership
 from app.services.activity_service import record_activity
 
 
@@ -33,12 +34,16 @@ def recalculate_game_playtime(db: Session, game: Game) -> Game:
     game.manual_sessions_seconds = int(sessions_sum)
     game.adjustment_seconds = int(adjustments_sum)
 
+    provider_totals = db.scalars(select(GameProviderOwnership.playtime_seconds).where(GameProviderOwnership.game_id == game.library_item_id)).all()
+    imported_seconds = max([int(game.steam_playtime_seconds or 0)] + [int(x) for x in provider_totals if x is not None])
+    # Multiple provider aggregates may describe overlapping play. Keep each source
+    # separately and use the largest as a conservative combined lifetime baseline.
     if game.display_override_seconds is not None:
         game.effective_playtime_seconds = max(0, int(game.display_override_seconds))
     else:
         game.effective_playtime_seconds = max(
             0,
-            int(game.steam_playtime_seconds) + game.manual_sessions_seconds + game.adjustment_seconds,
+            imported_seconds + game.manual_sessions_seconds + game.adjustment_seconds,
         )
 
     db.add(game)

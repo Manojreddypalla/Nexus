@@ -8,7 +8,7 @@ from app.providers.base import BaseProvider, ConnectionTestResult, ProviderCapab
 
 
 class KomgaProvider(BaseProvider):
-    """Read-only Komga provider respecting Komga's Library -> Series -> Book hierarchy."""
+    """Read-only Komga provider respecting Komga's Library -> Series -> Book -> Page hierarchy."""
 
     provider_type = "komga"
     capabilities = {
@@ -47,14 +47,37 @@ class KomgaProvider(BaseProvider):
                 return ConnectionTestResult(ok=False, message="Komga authentication failed (401)", response_time_ms=elapsed)
             resp.raise_for_status()
             libs = resp.json()
+            identity = await client.get(f"{self.base_url}/api/v2/users/me")
+            account = identity.json() if identity.status_code == 200 else {}
+            expected = self.config.get("progress_user_id") or self.config.get("user_id")
+            if expected and account.get("id") != expected:
+                return ConnectionTestResult(ok=False, message="Komga credentials do not match the configured progress user")
             return ConnectionTestResult(
                 ok=True,
                 message=f"Connected to Komga ({len(libs)} libraries)",
                 response_time_ms=elapsed,
-                details={"libraries": [{"id": l["id"], "name": l["name"]} for l in libs]},
+                details={"libraries": [{"id": l["id"], "name": l["name"]} for l in libs],
+                         "progress_user": {"id": account.get("id"), "email": account.get("email")},
+                         "identity_verified": bool(account.get("id"))},
             )
         except httpx.HTTPError as exc:
             return ConnectionTestResult(ok=False, message=f"Komga connection error: {exc}")
+        finally:
+            if close_after:
+                await client.aclose()
+
+    async def fetch_libraries(self) -> List[Dict[str, Any]]:
+        if not self.base_url:
+            return []
+        client = self._make_client(headers=self._headers())
+        close_after = self._external_client is None
+        try:
+            resp = await client.get(f"{self.base_url}/api/v1/libraries")
+            resp.raise_for_status()
+            return [
+                {"external_library_id": l["id"], "name": l["name"], "media_category": "reading"}
+                for l in resp.json()
+            ]
         finally:
             if close_after:
                 await client.aclose()
@@ -66,18 +89,47 @@ class KomgaProvider(BaseProvider):
         client = self._make_client(headers=self._headers())
         close_after = self._external_client is None
         try:
+            identity = await client.get(f"{self.base_url}/api/v2/users/me")
+            if identity.status_code == 200:
+                account = identity.json()
+                expected = self.config.get("progress_user_id") or self.config.get("user_id")
+                if expected and account.get("id") != expected:
+                    raise ValueError("Komga credentials do not match the configured progress user")
+                self.progress_user = {"id": account.get("id"), "email": account.get("email")}
+            elif identity.status_code not in (404, 405):
+                identity.raise_for_status()
             libs_resp = await client.get(f"{self.base_url}/api/v1/libraries")
             libs_resp.raise_for_status()
             libs = {l["id"]: l["name"] for l in libs_resp.json()}
-            selected_libs = set(self.config.get("libraries") or [])
+
+            # Optional on older versions. Per-book progress remains the fallback.
+            on_deck = {}
+            deck_page = 0
+            while True:
+                try:
+                    deck_response = await client.get(f"{self.base_url}/api/v1/books/ondeck", params={"page": deck_page, "size": 100})
+                    if deck_response.status_code != 200:
+                        break
+                    deck_data = deck_response.json()
+                    for book in deck_data.get("content", []):
+                        on_deck[book.get("seriesId")] = book["id"]
+                    if deck_data.get("last", True) or not deck_data.get("content"):
+                        break
+                    deck_page += 1
+                except httpx.HTTPError:
+                    break
 
             results: List[Dict[str, Any]] = []
             page = 0
             while True:
-                resp = await client.get(
-                    f"{self.base_url}/api/v1/series",
+                # Prefer POST /api/v1/series/list (current Komga API), fallback to GET /api/v1/series
+                resp = await client.post(
+                    f"{self.base_url}/api/v1/series/list",
                     params={"page": page, "size": 100},
+                    json={},
                 )
+                if resp.status_code in (404, 405):
+                    resp = await client.get(f"{self.base_url}/api/v1/series", params={"page": page, "size": 100})
                 resp.raise_for_status()
                 data = resp.json()
                 content = data.get("content", [])
@@ -88,22 +140,22 @@ class KomgaProvider(BaseProvider):
                     sid = s["id"]
                     lib_id = s.get("libraryId", "")
                     lib_name = libs.get(lib_id, "")
-                    if selected_libs and lib_id not in selected_libs and lib_name not in selected_libs:
-                        continue
-
                     meta = s.get("metadata") or {}
+                    book_metadata = s.get("booksMetadata") or {}
+                    authors = meta.get("authors") or book_metadata.get("authors") or []
                     subtype = "comic" if "comic" in lib_name.lower() else "manga"
 
-                    # Fetch books for this series with pagination
                     books: List[Dict[str, Any]] = []
                     b_page = 0
                     while True:
-                        b_resp = await client.get(
-                            f"{self.base_url}/api/v1/series/{sid}/books",
-                            params={"page": b_page, "size": 100},
+                        b_resp = await client.post(
+                            f"{self.base_url}/api/v1/books/list",
+                            params={"page": b_page, "size": 100, "sort": "metadata.numberSort,asc"},
+                            json={"condition": {"seriesId": {"operator": "is", "value": sid}}},
                         )
-                        if b_resp.status_code != 200:
-                            break
+                        if b_resp.status_code in (404, 405):
+                            b_resp = await client.get(f"{self.base_url}/api/v1/series/{sid}/books", params={"page": b_page, "size": 100})
+                        b_resp.raise_for_status()
                         b_data = b_resp.json()
                         b_items = b_data.get("content", [])
                         if not b_items:
@@ -122,6 +174,7 @@ class KomgaProvider(BaseProvider):
                                     "release_date": b_meta.get("releaseDate"),
                                     "cover_url": f"{self.base_url}/api/v1/books/{b['id']}/thumbnail",
                                     "completed": bool(rp.get("completed", False)),
+                                    "progress_known": "readProgress" in b or b["id"] == on_deck.get(sid),
                                     "page": int(rp.get("page", 0)),
                                     "last_read_at": rp.get("readDate"),
                                 }
@@ -139,17 +192,25 @@ class KomgaProvider(BaseProvider):
                         reading_status = "completed"
                     elif books_read > 0 or books_in_progress > 0:
                         reading_status = "reading"
+                    elif books_count > 0 and len(books) == books_count and all(b["progress_known"] for b in books):
+                        reading_status = "unread"
                     else:
-                        reading_status = "plan_to_read"
+                        reading_status = "unknown"
 
                     results.append(
                         {
                             "external_id": sid,
+                            "on_deck_book_id": on_deck.get(sid),
+                            "external_library_id": lib_id or None,
                             "media_type": subtype,
                             "title": meta.get("title") or s.get("name") or "Untitled Series",
-                            "description": meta.get("summary"),
+                            "description": meta.get("summary") or book_metadata.get("summary"),
+                            "release_date": book_metadata.get("releaseDate"),
                             "genres": meta.get("genres") or [],
                             "publisher": meta.get("publisher"),
+                            "author": ", ".join(dict.fromkeys(a["name"] for a in authors if a.get("name") and a.get("role", "").lower() == "writer")),
+                            "artist": ", ".join(dict.fromkeys(a["name"] for a in authors if a.get("name") and a.get("role", "").lower() in ("penciller", "inker", "colorist", "artist"))),
+                            "date_created": s.get("created"),
                             "publication_status": meta.get("status"),
                             "reading_status": reading_status,
                             "total_books": books_count,

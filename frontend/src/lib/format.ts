@@ -10,10 +10,12 @@ export function formatHours(seconds?: number | null): string {
 
 export function formatDurationFull(seconds?: number | null): string {
   if (!seconds || seconds <= 0) return "0m";
+  if (seconds < 60) return `${Math.round(seconds)}s`;
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   if (h === 0) return `${m}m`;
-  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  const hFormatted = h.toLocaleString();
+  return m > 0 ? `${hFormatted}h ${m}m` : `${hFormatted}h`;
 }
 
 export function formatDate(iso?: string | null): string {
@@ -58,4 +60,30 @@ export function mediaTypeLabel(mt: string): string {
     comic: "Comic",
   };
   return map[mt] || mt;
+}
+
+/** Human-readable label for a library item status value. */
+export function statusLabel(s: string, mediaType?: string, playtimeSeconds = 0): string {
+  if (s === "unspecified") {
+    return mediaType === "game" && playtimeSeconds > 0 ? "Previously Played" : "Unspecified";
+  }
+  const map: Record<string, string> = {
+    not_played: "Not Played",
+    not_started: "Not Started",
+    playing: "Playing",
+    replaying: "Replaying",
+    completed: "Completed",
+    "100_completed": "100% Completed",
+    on_hold: "On Hold",
+    dropped: "Dropped",
+    backlog: "Backlog",
+    wishlist: "Wishlist",
+    watching: "Watching",
+    plan_to_watch: "Plan to Watch",
+    watched: "Watched",
+    reading: "Reading",
+    plan_to_read: "Plan to Read",
+    completed_reading: "Completed",
+  };
+  return map[s] || s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }

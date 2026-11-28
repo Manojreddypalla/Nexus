@@ -22,3 +22,8 @@ storage/backups/*
 !storage/artwork/.gitkeep
 !storage/backups/.gitkeep
 *.log
+
+# Android signing secrets
+frontend/android/keystore.properties
+*.jks
+*.keystore

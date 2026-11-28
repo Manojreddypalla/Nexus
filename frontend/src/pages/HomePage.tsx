@@ -1,16 +1,29 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { Gamepad2, Film, BookOpen, Activity, SlidersHorizontal, Clock, Heart, Plug } from "lucide-react";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import {
+  Gamepad2,
+  Film,
+  BookOpen,
+  Activity,
+  SlidersHorizontal,
+  Clock,
+  Heart,
+  Plug,
+  ArrowUp,
+  ArrowDown,
+  RotateCcw,
+  Play,
+} from "lucide-react";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { apiFetch } from "../lib/api";
-import { formatHours, formatDate } from "../lib/format";
+import { formatHours, formatDate, formatDurationFull } from "../lib/format";
 
 const DEFAULT_WIDGETS = [
   { id: "gaming_summary", label: "Gaming Overview", visible: true },
   { id: "jellyfin_summary", label: "Jellyfin / Watch Overview", visible: true },
   { id: "komga_summary", label: "Komga / Reading Overview", visible: true },
-  { id: "activity_chart", label: "Entertainment Breakdown Chart", visible: true },
+  { id: "activity_chart", label: "Recorded Dated Activity", visible: true },
   { id: "most_played", label: "Most Played Games", visible: true },
   { id: "recent_activity", label: "Recent Activity", visible: true },
   { id: "providers_status", label: "Connected Services", visible: true },
@@ -20,10 +33,22 @@ export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const [customizing, setCustomizing] = useState(false);
   const [widgets, setWidgets] = useState(DEFAULT_WIDGETS);
+  const [activityDays, setActivityDays] = useState<number>(30);
+
+  const { data: prefs } = useQuery({
+    queryKey: ["preferences"],
+    queryFn: () => apiFetch<any>("/system/preferences"),
+  });
+
+  useEffect(() => {
+    if (prefs?.dashboard_widgets && prefs.dashboard_widgets.length > 0) {
+      setWidgets(prefs.dashboard_widgets);
+    }
+  }, [prefs]);
 
   const { data: dash, isLoading } = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: () => apiFetch("/analytics/dashboard"),
+    queryKey: ["dashboard", activityDays],
+    queryFn: () => apiFetch<any>(`/analytics/dashboard?activity_days=${activityDays}`),
   });
 
   const { data: activity } = useQuery({
@@ -31,15 +56,38 @@ export const HomePage: React.FC = () => {
     queryFn: () => apiFetch<any[]>("/activity?limit=6"),
   });
 
-  const isVisible = (id: string) => widgets.find((w) => w.id === id)?.visible ?? true;
+  const { data: activeSessions } = useQuery({
+    queryKey: ["jf-active-sessions"],
+    queryFn: () => apiFetch<any[]>("/providers/jellyfin/active-sessions"),
+    refetchInterval: 30000,
+  });
+
+  const persistWidgets = async (next: typeof DEFAULT_WIDGETS) => {
+    setWidgets(next);
+    await apiFetch("/system/preferences", {
+      method: "PATCH",
+      body: JSON.stringify({ dashboard_widgets: next }),
+    });
+  };
 
   const toggleWidget = (id: string) => {
-    setWidgets((prev) => prev.map((w) => (w.id === id ? { ...w, visible: !w.visible } : w)));
+    persistWidgets(widgets.map((w) => (w.id === id ? { ...w, visible: !w.visible } : w)));
   };
+
+  const moveWidget = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= widgets.length) return;
+    const copy = [...widgets];
+    const [item] = copy.splice(idx, 1);
+    copy.splice(target, 0, item);
+    persistWidgets(copy);
+  };
+
+  const isVisible = (id: string) => widgets.find((w) => w.id === id)?.visible ?? true;
 
   if (isLoading || !dash) {
     return (
-      <div className="space-y-6 animate-pulse">
+      <div className="space-y-6 animate-pulse max-w-7xl mx-auto">
         <div className="h-8 w-48 rounded bg-zinc-800" />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {[1, 2, 3].map((i) => (
@@ -50,27 +98,14 @@ export const HomePage: React.FC = () => {
     );
   }
 
-  const chartData = [
-    {
-      name: "Gaming",
-      hours: Math.round((dash.gaming.total_playtime_seconds || 0) / 3600),
-    },
-    {
-      name: "Watching (Est+Rec)",
-      hours: Math.round(((dash.watching.recorded_watch_seconds || 0) + (dash.watching.estimated_watch_seconds || 0)) / 3600),
-    },
-    {
-      name: "Reading (Rec)",
-      hours: Math.round((dash.reading.recorded_reading_seconds || 0) / 3600),
-    },
-  ];
+  const activitySeries = dash.recorded_activity_series || [];
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Welcome back to Nexus</h1>
-          <p className="text-sm text-zinc-400">Your unified gaming, watching, and reading command center.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-white">Nexus Dashboard</h1>
+          <p className="text-sm text-zinc-400">Unified personal gaming, watching, and reading command center.</p>
         </div>
         <button
           onClick={() => setCustomizing((c) => !c)}
@@ -81,20 +116,45 @@ export const HomePage: React.FC = () => {
         </button>
       </div>
 
+      {activeSessions && activeSessions.length > 0 && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Play className="h-4 w-4 text-emerald-400 fill-emerald-400" />
+            <div className="text-xs">
+              <div className="font-semibold text-emerald-200">
+                Now Watching on {activeSessions[0].server_name}: {activeSessions[0].series_name ? `${activeSessions[0].series_name} — ` : ""}
+                {activeSessions[0].title}
+              </div>
+              <div className="text-emerald-300/80">
+                {activeSessions[0].is_paused ? "Paused" : "Playing"} on {activeSessions[0].device_name || activeSessions[0].client}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {customizing && (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-          <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">Visible Dashboard Widgets</div>
-          <div className="flex flex-wrap gap-2">
-            {widgets.map((w) => (
-              <button
-                key={w.id}
-                onClick={() => toggleWidget(w.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition ${
-                  w.visible ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-300" : "border-zinc-800 bg-zinc-950 text-zinc-500"
-                }`}
-              >
-                {w.label}
-              </button>
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Dashboard Widgets</span>
+            <button
+              onClick={() => persistWidgets(DEFAULT_WIDGETS)}
+              className="flex items-center gap-1 text-xs text-zinc-400 hover:text-white"
+            >
+              <RotateCcw className="h-3 w-3" /> Restore Default Layout
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {widgets.map((w, idx) => (
+              <div key={w.id} className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs">
+                <button onClick={() => toggleWidget(w.id)} className={w.visible ? "text-indigo-300 font-medium" : "text-zinc-500 line-through"}>
+                  {w.label}
+                </button>
+                <div className="flex gap-1">
+                  <button onClick={() => moveWidget(idx, -1)} className="p-1 text-zinc-500 hover:text-white"><ArrowUp className="h-3 w-3" /></button>
+                  <button onClick={() => moveWidget(idx, 1)} className="p-1 text-zinc-500 hover:text-white"><ArrowDown className="h-3 w-3" /></button>
+                </div>
+              </div>
             ))}
           </div>
         </div>
@@ -110,47 +170,69 @@ export const HomePage: React.FC = () => {
               <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">PC Gaming</span>
               <Gamepad2 className="h-4 w-4 text-indigo-400" />
             </div>
-            <div className="mt-3 text-3xl font-bold text-white">{formatHours(dash.gaming.total_playtime_seconds)}</div>
-            <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-400">
-              <span>{dash.gaming.total_games} Games</span>
-              <span>· {dash.gaming.currently_playing} Playing</span>
-              <span>· {dash.gaming.completed} Completed</span>
-            </div>
+            {dash.gaming.total_games === 0 ? (
+              <p className="mt-3 text-xs text-zinc-500">Your gaming library is empty. Add a game or connect Steam.</p>
+            ) : (
+              <>
+                <div className="mt-3 text-3xl font-bold text-white">{formatDurationFull(dash.gaming.total_playtime_seconds)}</div>
+                <div className="mt-1 text-[11px] text-zinc-500">
+                  Steam: {formatHours(dash.gaming.steam_playtime_seconds)} · Manual: {formatHours(dash.gaming.manual_sessions_seconds)}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-400">
+                  <span>{dash.gaming.total_games} Games</span>
+                  <span>· {dash.gaming.previously_played ?? 0} Previously Played</span>
+                  <span>· {dash.gaming.currently_playing} Playing</span>
+                  <span>· {dash.gaming.completed} Completed</span>
+                </div>
+              </>
+            )}
           </div>
         )}
 
         {isVisible("jellyfin_summary") && (
           <div
-            onClick={() => navigate("/watch/movies")}
+            onClick={() => navigate("/system/integrations")}
             className="cursor-pointer rounded-2xl border border-zinc-800/80 bg-[#111115] p-5 transition hover:border-emerald-500/40"
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">Jellyfin / Watch</span>
               <Film className="h-4 w-4 text-emerald-400" />
             </div>
-            <div className="mt-3 text-3xl font-bold text-white">{dash.watching.total_movies + dash.watching.total_shows} Titles</div>
-            <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-400">
-              <span>{dash.watching.movies_watched}/{dash.watching.total_movies} Movies Watched</span>
-              <span>· {dash.watching.total_shows} Series</span>
-            </div>
+            {dash.watching.total_movies + dash.watching.total_shows === 0 ? (
+              <p className="mt-3 text-xs text-zinc-500">No Jellyfin media synced yet. Configure your server in Integrations.</p>
+            ) : (
+              <>
+                <div className="mt-3 text-3xl font-bold text-white">{dash.watching.total_movies + dash.watching.total_shows} Titles</div>
+                <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-400">
+                  <span>{dash.watching.movies_watched}/{dash.watching.total_movies} Movies Watched</span>
+                  <span>· {dash.watching.total_shows} Series</span>
+                </div>
+              </>
+            )}
           </div>
         )}
 
         {isVisible("komga_summary") && (
           <div
-            onClick={() => navigate("/read/manga")}
+            onClick={() => navigate("/read/all")}
             className="cursor-pointer rounded-2xl border border-zinc-800/80 bg-[#111115] p-5 transition hover:border-amber-500/40"
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">Komga / Reading</span>
               <BookOpen className="h-4 w-4 text-amber-400" />
             </div>
-            <div className="mt-3 text-3xl font-bold text-white">{dash.reading.books_completed} Volumes Read</div>
-            <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-400">
-              <span>{dash.reading.total_manga} Manga</span>
-              <span>· {dash.reading.total_comics} Comics</span>
-              <span>· {dash.reading.currently_reading} Reading</span>
-            </div>
+            {dash.reading.total_manga + dash.reading.total_comics === 0 ? (
+              <p className="mt-3 text-xs text-zinc-500">No Komga server connected. Connect your reading library.</p>
+            ) : (
+              <>
+                <div className="mt-3 text-3xl font-bold text-white">{dash.reading.books_completed} Books Read</div>
+                <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-400">
+                  <span>{dash.reading.total_manga + dash.reading.total_comics} Series</span>
+                  <span>· {dash.reading.currently_reading} Reading</span>
+                  <span>· {dash.reading.total_books} Books</span>
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -158,20 +240,43 @@ export const HomePage: React.FC = () => {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {isVisible("activity_chart") && (
           <div className="rounded-2xl border border-zinc-800/80 bg-[#111115] p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white">Hours by Medium</h2>
-              <span className="text-[11px] text-zinc-500">Imported + Recorded</span>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Recorded Dated Activity</h2>
+                <span className="text-[11px] text-zinc-500">Only timestamped sessions &amp; deltas (no backfilled Steam history)</span>
+              </div>
+              <div className="flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5 text-[11px]">
+                {[7, 30, 90, 365].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setActivityDays(d)}
+                    className={`rounded px-2 py-0.5 ${activityDays === d ? "bg-indigo-600 text-white" : "text-zinc-400 hover:text-white"}`}
+                  >
+                    {d}d
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData}>
-                  <XAxis dataKey="name" stroke="#71717a" fontSize={12} />
-                  <YAxis stroke="#71717a" fontSize={12} />
-                  <Tooltip contentStyle={{ backgroundColor: "#18181f", borderColor: "#27272a", borderRadius: 8 }} />
-                  <Bar dataKey="hours" fill="#6366f1" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            {activitySeries.length > 0 ? (
+              <div className="h-56">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={activitySeries}>
+                    <XAxis dataKey="date" stroke="#71717a" fontSize={10} tickFormatter={(v) => String(v).slice(5)} />
+                    <YAxis stroke="#71717a" fontSize={11} unit="m" />
+                    <Tooltip contentStyle={{ backgroundColor: "#18181f", borderColor: "#27272a", borderRadius: 8 }} />
+                    <Legend />
+                    <Bar dataKey="gaming_minutes" name="Gaming (min)" stackId="a" fill="#6366f1" />
+                    <Bar dataKey="watching_minutes" name="Watching (min)" stackId="a" fill="#10b981" />
+                    <Bar dataKey="reading_minutes" name="Reading (min)" stackId="a" fill="#f59e0b" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="flex h-56 items-center justify-center rounded-xl border border-dashed border-zinc-800 text-center text-xs text-zinc-500 px-4">
+                No dated activity recorded in the last {activityDays} days. Start a game timer, log a session, or watch/read to build your daily timeline.
+              </div>
+            )}
           </div>
         )}
 
@@ -192,10 +297,89 @@ export const HomePage: React.FC = () => {
                   <span className="text-xs font-semibold text-indigo-400">{formatHours(g.effective_playtime_seconds)}</span>
                 </div>
               ))}
+              {dash.gaming.most_played.length === 0 && (
+                <p className="text-xs text-zinc-500 py-6 text-center">No games recorded yet.</p>
+              )}
             </div>
           </div>
         )}
       </div>
+
+        <div className="rounded-2xl border border-zinc-800/80 bg-[#111115] p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-white">Continue Watching &amp; Next Up</h2>
+            <button onClick={() => navigate("/watch/continue")} className="text-xs text-indigo-400 hover:underline">View All</button>
+          </div>
+          <div className="space-y-2.5">
+            {(dash.watching.continue_watching || []).map((q: any) => (
+              <div
+                key={q.id}
+                onClick={() => q.library_item_id && navigate(`/item/${q.library_item_id}`)}
+                className="flex cursor-pointer items-center justify-between rounded-xl border border-zinc-800/60 bg-zinc-900/50 px-3.5 py-2.5 hover:border-zinc-700"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium text-zinc-200">
+                    {q.series_title ? `${q.series_title} · ` : ""}{q.title}
+                  </div>
+                  <div className="text-[11px] text-zinc-500">
+                    {q.season_number != null ? `S${q.season_number}E${q.episode_number} · ` : ""}{Math.round(q.completion_percent || 0)}% watched
+                  </div>
+                </div>
+                <span className="ml-3 shrink-0 text-xs font-semibold text-emerald-400">Resume</span>
+              </div>
+            ))}
+            {(dash.watching.next_up || []).slice(0, 3).map((q: any) => (
+              <div
+                key={`nu-${q.id}`}
+                onClick={() => q.library_item_id && navigate(`/item/${q.library_item_id}`)}
+                className="flex cursor-pointer items-center justify-between rounded-xl border border-zinc-800/60 bg-zinc-900/50 px-3.5 py-2.5 hover:border-zinc-700"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium text-zinc-200">
+                    {q.series_title ? `${q.series_title} · ` : ""}{q.title}
+                  </div>
+                  <div className="text-[11px] text-zinc-500">
+                    Next Up {q.season_number != null ? `· S${q.season_number}E${q.episode_number}` : ""}
+                  </div>
+                </div>
+                <span className="ml-3 shrink-0 text-xs text-indigo-400">Next Up</span>
+              </div>
+            ))}
+            {(!dash.watching.continue_watching?.length && !dash.watching.next_up?.length) && (
+              <p className="text-xs text-zinc-500 py-4 text-center">No resumable or Next Up items in Jellyfin.</p>
+            )}
+          </div>
+        </div>
+
+        {(dash.reading.continue_reading && dash.reading.continue_reading.length > 0) && (
+          <div className="rounded-2xl border border-zinc-800/80 bg-[#111115] p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-white">Continue Reading</h2>
+              <button onClick={() => navigate("/read/continue")} className="text-xs text-amber-400 hover:underline">
+                View All
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              {dash.reading.continue_reading.slice(0, 4).map((r: any) => (
+                <div
+                  key={`${r.series_id}-${r.book_id}`}
+                  onClick={() => navigate(`/item/${r.series_id}`)}
+                  className="flex cursor-pointer items-center justify-between rounded-xl border border-zinc-800/60 bg-zinc-900/50 px-3.5 py-2.5 hover:border-zinc-700"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium text-zinc-200">{r.series_title}</div>
+                    <div className="truncate text-[11px] text-zinc-500">
+                      {r.book_title} · {r.is_partially_read ? `Page ${r.current_page}/${r.total_pages}` : "Next unread"}
+                    </div>
+                  </div>
+                  <span className="ml-3 shrink-0 text-xs font-semibold text-amber-400">
+                    {r.is_partially_read ? `${r.completion_percent}%` : "Read"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {isVisible("recent_activity") && (
@@ -216,7 +400,7 @@ export const HomePage: React.FC = () => {
                   <span className="ml-3 shrink-0 text-zinc-500">{formatDate(ev.occurred_at)}</span>
                 </div>
               ))}
-              {(!activity || activity.length === 0) && <p className="text-xs text-zinc-500">No recorded activity yet.</p>}
+              {(!activity || activity.length === 0) && <p className="text-xs text-zinc-500 py-4 text-center">No activity recorded yet.</p>}
             </div>
           </div>
         )}
@@ -232,16 +416,28 @@ export const HomePage: React.FC = () => {
                 <div key={p.id} className="flex items-center justify-between rounded-lg border border-zinc-800/60 bg-zinc-900/40 px-3 py-2.5 text-xs">
                   <div>
                     <div className="font-medium text-zinc-200">{p.name}</div>
-                    <div className="text-[11px] text-zinc-500 uppercase">{p.provider_type}</div>
+                    <div className="text-[11px] text-zinc-500 uppercase">
+                      {p.provider_type} · {formatDate(p.last_sync_at)}
+                    </div>
                   </div>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] ${p.is_disconnected ? "bg-zinc-800 text-zinc-400" : "bg-emerald-500/15 text-emerald-400"}`}>
-                    {p.is_disconnected ? "Disconnected" : p.last_sync_status || "Configured"}
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] ${
+                      p.is_disconnected
+                        ? "bg-zinc-800 text-zinc-400"
+                        : p.last_sync_status === "failed"
+                        ? "bg-rose-500/15 text-rose-400"
+                        : p.is_paused
+                        ? "bg-amber-500/15 text-amber-300"
+                        : "bg-emerald-500/15 text-emerald-400"
+                    }`}
+                  >
+                    {p.is_disconnected ? "Disconnected" : p.is_paused ? "Paused" : p.last_sync_status || "Configured"}
                   </span>
                 </div>
               ))}
               {dash.providers.length === 0 && (
                 <div className="rounded-xl border border-dashed border-zinc-800 p-4 text-center text-xs text-zinc-400">
-                  No external providers connected yet. Running with local + Demo Mode library.{" "}
+                  No external providers connected yet.{" "}
                   <button onClick={() => navigate("/system/integrations")} className="text-indigo-400 underline">
                     Configure Integrations
                   </button>

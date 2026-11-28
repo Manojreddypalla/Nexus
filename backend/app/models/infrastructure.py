@@ -49,13 +49,27 @@ class ActivityEvent(Base):
     event_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     source_provider: Mapped[str] = mapped_column(String(32), default="manual", nullable=False)
-    provenance: Mapped[str] = mapped_column(String(32), default="manual", nullable=False)  # imported | manual | measured | estimated
+    provenance: Mapped[str] = mapped_column(String(32), default="manual", nullable=False)  # imported | observed | manual | measured | estimated
     occurred_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     progress_info: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    progress_before: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    progress_after: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
     dedup_key: Mapped[Optional[str]] = mapped_column(String(255), unique=True, nullable=True, index=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class SuppressedActivityEvent(Base):
+    __tablename__ = "suppressed_activity_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    dedup_key: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
