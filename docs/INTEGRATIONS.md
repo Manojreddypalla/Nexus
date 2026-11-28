@@ -23,8 +23,8 @@
 - **Limits**: Missing last-played dates, original release dates, genres, screenshots, profile information and other fields remain unknown. Acquisitions do not distinguish purchases from free claims. Wishlist, payment receipts/prices and local install state are not supplied by this integration. Imported lifetime playtime creates no fictional sessions.
 - **Fallback**: Legendary JSON/CSV preview/import remains in System → Import / Export. An official Epic launcher, Wine, GPU or graphical environment is not required.
 
-See [API_CONTRACT.md](API_CONTRACT.md) for exact calls, [the dated verification report](docs/EPIC_HOMELAB_REPORT.md) for live results and `backend/THIRD_PARTY_NOTICES.md` for dependency/license notices.
+See [API_CONTRACT.md](API_CONTRACT.md) for exact calls, [the dated verification report](EPIC_HOMELAB_REPORT.md) for live results and [third-party notices](THIRD_PARTY_NOTICES.md) for dependency/license notices.
 
 ## 5. Homelab SSH
 
-Add configured Linux hosts from Home Server → Servers or SSH Connections. Verify their host fingerprints before accepting them. Credentials stay encrypted on the backend; ordinary monitoring is read-only. Management and terminal are separately disabled by default and require deliberate configuration/reauthentication. Neither the browser nor Android opens SSH independently. See [the web guide](docs/HOMELAB_WEB_GUIDE.md).
+Add configured Linux hosts from Home Server → Servers or SSH Connections. Verify their host fingerprints before accepting them. Credentials stay encrypted on the backend; ordinary monitoring is read-only. Management and terminal are separately disabled by default and require deliberate configuration/reauthentication. Neither the browser nor Android opens SSH independently. See [the web guide](HOMELAB_WEB_GUIDE.md).

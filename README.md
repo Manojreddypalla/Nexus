@@ -6,7 +6,11 @@ Everyday library administration—item editing, metadata overrides, artwork uplo
 
 Home Server adds eleven web views for telemetry, multiple hosts, Docker, Compose, system services, storage, network, SMB, SSH, logs and history. Monitoring is read-only by default. Management requires explicit enablement, confirmation, a fresh Nexus password and verified resulting state. Missing provider fields and unobserved time remain unknown; no fictional play sessions or infrastructure data are generated.
 
-Codex owns the web frontend, backend, Epic integration and homelab. Antigravity owns Android development. Preserve Android-specific behavior when modifying shared React files.
+The website and Android application share the same API. Preserve Android-specific behavior when modifying shared React files.
+
+## Android download
+
+Get the APK and installation instructions from [Nexus v0.3.0 — Android Preview](https://github.com/Manojreddypalla/Nexus/releases/tag/v0.3.0). The website and Android app connect to the same self-hosted backend. The published APK is a development-signed preview; see the [Android guide](docs/ANDROID.md) for signing, build, and server-connection details.
 
 ---
 
@@ -26,7 +30,7 @@ docker compose up -d --build
 - **Backend API & OpenAPI Docs**: `http://localhost:8000/docs`
 - **Health**: `http://127.0.0.1:8000/health`
 
-Ports bind to loopback by default. Use [Tailscale Serve](TAILSCALE.md) for private access. PostgreSQL persists in `nexus_pgdata`; artwork/backups persist in `storage`. Keep the matching private `.env` with database backups, and do not delete persistent volumes during upgrades. Read [DEPLOYMENT.md](DEPLOYMENT.md) before moving existing data.
+Ports bind to loopback by default. Use [Tailscale Serve](docs/TAILSCALE.md) for private access. PostgreSQL persists in `nexus_pgdata`; artwork/backups persist in `storage`. Keep the matching private `.env` with database backups, and do not delete persistent volumes during upgrades. Read [DEPLOYMENT.md](docs/DEPLOYMENT.md) before moving existing data.
 
 ### Local Development
 
@@ -60,15 +64,15 @@ Use Python 3.13 and Node 22 or newer. Install `backend/requirements.txt` before 
 
 - [Documentation index](docs/README.md) — Reading order for users, operators and developers
 - [Home Server web guide](docs/HOMELAB_WEB_GUIDE.md) — Every page, SSH setup, actions, logs/history and troubleshooting
-- [API_CONTRACT.md](API_CONTRACT.md) — Authoritative implemented API and shared-client behavior
-- [HANDOFF.md](HANDOFF.md) — Current ownership, integration state, checks and limitations
-- [DEPLOYMENT.md](DEPLOYMENT.md) — Persistent storage, encryption keys and Windows-to-Linux migration
+- [API_CONTRACT.md](docs/API_CONTRACT.md) — Authoritative implemented API and shared-client behavior
+- [HANDOFF.md](docs/HANDOFF.md) — Integration state, checks and limitations
+- [DEPLOYMENT.md](docs/DEPLOYMENT.md) — Persistent storage, encryption keys and Windows-to-Linux migration
 - [Epic/homelab verification report](docs/EPIC_HOMELAB_REPORT.md) — Dated live results and resource measurements
-- [ARCHITECTURE.md](ARCHITECTURE.md) — System architecture & modular monolith design
-- [DATABASE.md](DATABASE.md) — Relational schema & ER diagram
-- [API.md](API.md) — REST API reference
-- [INTEGRATIONS.md](INTEGRATIONS.md) — Steam, Jellyfin, Komga, and Epic Games setup & capabilities
-- [DECISIONS.md](DECISIONS.md) — Architectural decision log
-- [ROADMAP.md](ROADMAP.md) — Future Phase 4 & local AI agent architecture
-- [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) — Release history & changelog
-- [AGENT.md](AGENT.md) — Troubleshooting & engineering invariants
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — System architecture & modular monolith design
+- [DATABASE.md](docs/DATABASE.md) — Relational schema & ER diagram
+- [API.md](docs/API.md) — REST API reference
+- [INTEGRATIONS.md](docs/INTEGRATIONS.md) — Steam, Jellyfin, Komga, and Epic Games setup & capabilities
+- [DECISIONS.md](docs/DECISIONS.md) — Architectural decision log
+- [ROADMAP.md](docs/ROADMAP.md) — Planned product capabilities
+- [DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) — Release history & changelog
+- [Engineering guide](docs/ENGINEERING.md) — Troubleshooting & engineering invariants

@@ -1,9 +1,11 @@
 # Nexus shared backend API contract
 
-Status: implemented and locally running; current verification and integration gates are tracked in HANDOFF.md.
-Backend owner: this Codex chat; integration branch `codex/backend-epic-homelab` in `D:/Projects/nexus-backend-integration`, based on `392db93`. Android owner: Antigravity, worktree `D:/Projects/nexus-android`, branch `feature/android-app`.
+Status: implemented, integrated into main, and deployed on the HP T630; current verification is tracked in HANDOFF.md and SERVER_MIGRATION_2026-11-29.md. Historical feature worktrees were removed after integration.
+The website and native Android implementation are integrated into the main branch and use this shared backend contract.
 
 ## Compatibility and transport
+
+The live LAN base URL is `http://192.168.1.96:8088`. Both `/api/v1/*` and the exact `/health` endpoint are proxied to the backend. `/health` returns `{"status":"ok","service":"nexus-backend","version":"0.1.0"}`, including through Nginx; Android server setup uses it. No API shapes changed during migration. Production JWT rotation requires a new Nexus login while the preserved independent credential key keeps provider/SSH secrets readable. LAN HTTP requires Android's Trusted LAN HTTP Mode.
 
 All REST paths below are relative to `/api/v1`. Send `Authorization: Bearer <Nexus access token>`; existing auth APIs remain unchanged. JSON errors use FastAPI `detail`. Missing measurements are `null` or explicitly unavailable, never measured zero. Date strings are ISO 8601; durations are integer seconds; resource sizes are bytes. Android calls the same backend; it must not run Legendary or connect to SSH independently.
 
@@ -62,7 +64,7 @@ Additive migrations: 004_epic_integration (provider ownership, auth attempts, sy
 Integration gate: backend tests, frontend build, Docker build and Android branch verification must be recorded before final merge. No Android worktree files are owned or edited by this backend task.
 
 
-## Compatibility notes for Antigravity's draft contract
+## Android compatibility notes
 
 - `GET /homelab/hosts` also includes the proposed flattened `snapshot` projection (`ram_used_bytes`, `ram_total_bytes`, CPU, uptime, disks, containers, compose_stacks, services, smb_shares). Rich per-category data remains in `GET /snapshot`.
 - `POST /homelab/hosts/{id}/refresh` is an alias for `/discover`.
@@ -87,10 +89,10 @@ Availability summaries add `is_enabled` and `last_success_at`. `GET /homelab/mon
 
 ## Android compatibility verification on 2026-11-29
 
-The running backend exposes every host/action/log/monitor route requested in Antigravity's handoff. `/health` retains `{ "status": "ok", "service": "nexus-backend", "version": "0.1.0" }`. Capacitor, Ionic, localhost HTTP/HTTPS and Tailscale HTTPS CORS preflights were verified. Android confirmation dialogs must additionally send `current_password`; `confirmed: true` alone returns 403. Backend branch preparation does not change Android's `androidScheme: "http"` or native implementation.
+The running backend exposes every host/action/log/monitor route required by the Android client. `/health` retains `{ "status": "ok", "service": "nexus-backend", "version": "0.1.0" }`. Capacitor, Ionic, localhost HTTP/HTTPS and Tailscale HTTPS CORS preflights were verified. Android confirmation dialogs must additionally send `current_password`; `confirmed: true` alone returns 403. Backend branch preparation does not change Android's `androidScheme: "http"` or native implementation.
 
-## Web client and Android ownership — 2026-11-29
+## Web and Android client compatibility — 2026-11-29
 
-Codex implements the web frontend as well as this backend; Antigravity owns Android. The web Home Server module consumes these endpoints under eleven `/homelab/:section` routes. Monitor summaries add nullable `host_id` for selected-server filtering. Existing service shortcuts remain available via `/system/servers/shortcuts`.
+The web Home Server module consumes these backend endpoints under eleven `/homelab/:section` routes. Monitor summaries add nullable `host_id` for selected-server filtering. Existing service shortcuts remain available via `/system/servers/shortcuts`.
 
 The shared web API helper accepts optional `timeoutMs` as its third argument. Management requests use longer bounded timeouts to allow command completion and fresh state verification; action requests are never automatically retried. Caller abort signals remain effective. Preserve Android token persistence, typed HTTP errors, offline events and last-sync handling when reconciling this helper.

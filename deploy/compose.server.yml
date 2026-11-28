@@ -1,0 +1,51 @@
+# Copy to compose.yml in the server deployment root. Keep .env private.
+name: nexus
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - nexus_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  backend:
+    image: nexus-backend:${NEXUS_IMAGE_TAG}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      NEXUS_ENV: production
+      NEXUS_SECRET_KEY: ${NEXUS_SECRET_KEY}
+      NEXUS_CREDENTIAL_KEY: ${NEXUS_CREDENTIAL_KEY}
+      NEXUS_STORAGE_DIR: /app/storage
+      NEXUS_DEMO_MODE_AVAILABLE: 'false'
+      NEXUS_CORS_ORIGINS: http://${NEXUS_LAN_ADDRESS}:8088,capacitor://localhost,ionic://localhost,http://localhost,https://localhost
+    volumes:
+      - ./storage:/app/storage
+    healthcheck:
+      test: [CMD, python, -c, 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health")']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+  frontend:
+    image: nexus-frontend:${NEXUS_FRONTEND_IMAGE_TAG:-${NEXUS_IMAGE_TAG}}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:8088:80'
+      - '${NEXUS_LAN_ADDRESS}:8088:80'
+    volumes:
+      - ./downloads:/usr/share/nginx/html/downloads:ro
+volumes:
+  nexus_pgdata:

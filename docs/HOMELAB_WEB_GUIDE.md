@@ -2,7 +2,7 @@
 
 Open **Home Server → Overview** at `/homelab/overview`. The desktop sidebar is collapsible. On narrow browsers, the **Home Server page** selector reaches every view and preserves the selected host.
 
-Codex owns the web frontend and backend; Antigravity owns Android/native UX. Both clients use the same API. SSH and Legendary run only on the backend.
+The website and Android application use the same API. SSH and Legendary run only on the backend.
 
 ## Pages
 
@@ -101,4 +101,4 @@ After a web production build, run `python tests/homelab_browser_server.py --port
 | Phone cannot reach localhost | Use the Nexus machine’s reachable LAN/Tailscale URL; localhost is the phone |
 | Stale/shifted history | Check timestamps, retention and server clock; stored UTC values are interpreted consistently |
 
-See [the API contract](../API_CONTRACT.md) for exact requests, [deployment](../DEPLOYMENT.md) for database/key migration and [the verification report](EPIC_HOMELAB_REPORT.md) for dated results and measurements.
+See [the API contract](API_CONTRACT.md) for exact requests, [deployment](DEPLOYMENT.md) for database/key migration and [the verification report](EPIC_HOMELAB_REPORT.md) for dated results and measurements.

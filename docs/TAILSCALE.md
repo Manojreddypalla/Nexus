@@ -1,5 +1,7 @@
 # Nexus Private Access with Tailscale Serve (HTTPS)
 
+Current deployment (2026-11-29): the user chose LAN access at `http://192.168.1.96:8088`. The attempted Serve route was removed after the tailnet reported that TLS certificates were unavailable. Enable HTTPS Certificates in the Tailscale admin DNS page before retrying. Then inspect existing Serve routes and use port **8088** for this server; 8080 belongs to Nextcloud. See [migration record](SERVER_MIGRATION_2026-11-29.md).
+
 ## Overview
 
 Nexus is designed for **private single-user access** without exposing ports to the public internet. **Tailscale Serve** provides automatic HTTPS certificates (`https://<machine-name>.<tailnet>.ts.net`) accessible from both your PC and your Android phone (with the Tailscale Android app connected).

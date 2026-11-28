@@ -1,6 +1,6 @@
 # Epic integration and homelab backend verification
 
-Implemented 2026-11-28; final checks completed 2026-11-29 (Asia/Calcutta). Backend runs locally at 127.0.0.1:8000; shared web development server is 127.0.0.1:5173. Android is developed separately by Antigravity. This report describes implemented backend behavior, real account/server results and remaining integration work.
+Implemented 2026-11-28; final checks completed 2026-11-29 (Asia/Calcutta). Backend runs locally at 127.0.0.1:8000; shared web development server is 127.0.0.1:5173. The Android client uses the shared backend through Capacitor. This report describes implemented backend behavior, real account/server results and remaining integration work.
 
 ## Live Epic account results
 
@@ -35,7 +35,7 @@ Legendary 0.21.1 is pinned and isolated behind a short-lived stdin/stdout JSON w
 
 Background synchronization uses persistent jobs, bounded execution time, cross-process leases, configurable intervals, manual Sync Now and retry backoff. Catalog data caches for seven days and achievement responses for 24 hours, independently and per connection. Optional request failures retain previous known metadata. Manual metadata overrides and uploaded artwork remain authoritative.
 
-Research sources were Legendary, PlayniteExtensions' Epic account/playtime implementation and Heroic's Legendary architecture. The historical playtime endpoint follows the Playnite implementation; its totalTime values are seconds. Legendary's GPL license/worker notice are included in the backend image; see `backend/THIRD_PARTY_NOTICES.md`.
+Research sources were Legendary, PlayniteExtensions' Epic account/playtime implementation and Heroic's Legendary architecture. The historical playtime endpoint follows the Playnite implementation; its totalTime values are seconds. Legendary's GPL license/worker notice are included in the backend image; see [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Actual HP T630 discovery
 
@@ -83,13 +83,12 @@ The previously supplied SSH password has not been changed. Remote administration
 - Live API verification: Epic completed imports; library provider filter returned 114 games; analytics, Komga artwork, homelab hosts, availability and dated history returned successful responses.
 - Tests retain a Starlette/httpx deprecation warning; it is not a failing check.
 
-## Android coordination and remaining work
+## Android integration
 
-Antigravity owns `D:/Projects/nexus-android` / `feature/android-app`. Latest reviewed commit is `3fa4484`; the worktree was clean and its TypeScript check passed. Antigravity's docs record APK build and ADB installation as completed, but Codex has not independently verified the phone. Codex made no Android-worktree/native edits.
+The Android client is integrated with the backend and website. Its confirmation dialogs must send a fresh `current_password` and preserve denied or unverified action states. Epic preferences must PATCH only mutable settings. Preserve native token persistence, offline behavior, and the configured HTTP scheme when changing shared files.
 
-Final integration remains pending. The current Android container/service action dialog sends only `confirmed: true`; it must collect/send `current_password` too, and preserve denied/unverified states. The current shared Epic preference component must be picked up so it PATCHes only mutable settings. Additional Home Server navigation/configuration/history/terminal UI remains client work. Review shared files and the Android delta after baseline `392db93`; that baseline contains an intermediate backend snapshot and must not overwrite the current backend. Re-run combined tests/builds and phone checks before merging. The backend working tree retains existing user work and is not yet committed or merged.
-
+The merged debug APK was built and published as [v0.3.0](https://github.com/Manojreddypalla/Nexus/releases/tag/v0.3.0). Physical-phone installation was not repeated during publication. See [the current handoff](HANDOFF.md) and [Android guide](ANDROID.md) for the latest integration status.
 
 ## Web frontend follow-up — 2026-11-29
 
-Codex implemented the complete web Home Server section; Android remains Antigravity-owned. Eleven routed pages cover the dashboard, multi-host/SSH configuration, Docker inventory, Compose, system services, storage/health, network/Tailscale, SMB, logs and history. Real host telemetry was visually verified in the running web app. A separate disposable browser QA instance verified page rendering, confirmation/reauthentication and audit flows using fake SSH, SSE output, fingerprint trust gating, empty-state behavior and a narrow responsive layout. No live remote disruptive command was executed. Password rejection clears the input; successful actions require backend verified state. The optional terminal remains disabled for the real host and was not exercised as a live administrative session. History handles UTC timestamps consistently across PostgreSQL and SQLite and renders sample JSON on demand. Existing service shortcuts remain accessible.
+The complete web Home Server section is implemented alongside the Android client. Eleven routed pages cover the dashboard, multi-host/SSH configuration, Docker inventory, Compose, system services, storage/health, network/Tailscale, SMB, logs and history. Real host telemetry was visually verified in the running web app. A separate disposable browser QA instance verified page rendering, confirmation/reauthentication and audit flows using fake SSH, SSE output, fingerprint trust gating, empty-state behavior and a narrow responsive layout. No live remote disruptive command was executed. Password rejection clears the input; successful actions require backend verified state. The optional terminal remains disabled for the real host and was not exercised as a live administrative session. History handles UTC timestamps consistently across PostgreSQL and SQLite and renders sample JSON on demand. Existing service shortcuts remain accessible.

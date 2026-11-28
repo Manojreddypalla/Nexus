@@ -14,7 +14,7 @@ pillow>=11.0.0
 pytest>=8.3.0
 pytest-asyncio>=0.24.0
 
-# Headless Epic worker (GPL-3.0; see THIRD_PARTY_NOTICES.md)
+# Headless Epic worker (GPL-3.0; see licenses/THIRD_PARTY_NOTICES)
 legendary-gl==0.21.1
 
 # SSH transport, no Docker socket or remote Docker API

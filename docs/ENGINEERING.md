@@ -1,6 +1,6 @@
-# AGENT.md — Troubleshooting & Engineering Guide for Future Agents
+# Engineering and troubleshooting
 
-This file documents the project's architecture invariants, known Windows/sandbox gotchas, and debugging tips so future agents and contributors can extend Nexus safely without hitting solved traps.
+This file documents the project's architecture invariants, known Windows/sandbox gotchas, and debugging tips so contributors can extend Nexus safely without hitting solved traps.
 
 ---
 
@@ -54,7 +54,7 @@ nexus/
 ### A. `pytest` Hangs on `TestClient(app)` in Restricted Network Sandboxes
 - **Symptom**: `TestClient(app)` hangs indefinitely during `socket._fallback_socketpair` / `ProactorEventLoop._make_self_pipe`.
 - **Cause**: On Windows, Python's `asyncio` event loop creates a localhost loopback socketpair for its internal self-pipe, which fails or blocks if loopback sockets are restricted by a sandbox.
-- **Fix**: Run `pytest` outside the network sandbox (`BypassSandbox: true` when using agent tooling):
+- **Fix**: Run `pytest` from a terminal with localhost access:
   ```powershell
   Set-Location D:\Projects\nexus\backend
   python -m pytest -v tests/test_nexus.py
@@ -67,7 +67,7 @@ nexus/
   - If `vite build` hits transient `EPERM` on `mkdir` in a Windows sandbox, re-run or run outside the sandbox.
 
 ### C. Running Live Dev Servers on Windows
-- Servers started inside a restricted sandbox are not reachable from the host browser. Always launch `uvicorn` and `vite` with `BypassSandbox: true` (or directly in your terminal) when testing in a browser:
+- Servers started inside a restricted sandbox are not reachable from the host browser. Always launch `uvicorn` and `vite` from a normal terminal when testing in a browser:
   - Backend: `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`
   - Frontend: `npm run dev -- --host 127.0.0.1 --port 5173`
 

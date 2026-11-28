@@ -4,17 +4,15 @@ Updated 2026-11-29 (Asia/Calcutta).
 
 ## Current project state
 
-Antigravity combined the backend, web and Android changes in `D:/Projects/nexus` and committed the integration as `b9011af` on `main`. The temporary `D:/Projects/nexus-backend-integration` worktree was removed at the user's request. Its backend/web commits remain preserved on `codex/backend-epic-homelab` (`a463fc6`, `067b371`). Use the main project directory for continued development.
+**GitHub APK publication:** [v0.3.0 — Android Preview](https://github.com/Manojreddypalla/Nexus/releases/tag/v0.3.0) is published as a prerelease with `Nexus-0.3.0-debug.apk` and `SHA256SUMS`. Tag points to `9c0cd70`, preserving the exact merged Android source used for the artifact. APK signature and public download checksum passed. This publishes the existing debug artifact; no release keystore, native source changes, or CI/CD pipeline were introduced. The main branch and unrelated uncommitted deployment work were left untouched by publication.
 
-Post-integration validation is complete. Codex is publishing the documented result to `origin/main` at the user's request. The publication commit is identified in the chat/Git history; no commit can include its own final hash.
+**Server migration completed 2026-11-29:** production Nexus runs in Docker on `192.168.1.96`, at `http://192.168.1.96:8088`. Windows backend is stopped. See [migration record and recovery procedure](SERVER_MIGRATION_2026-11-29.md) for exact paths, image tags, backups, credential handling, Android setup, and verification. HTTPS is deferred by user choice. The merged Android app was rebuilt successfully as a debug APK; native Android source/configuration was unchanged.
 
-## Ownership
+The backend, website, and Android implementation were integrated in commit `b9011af`, followed by integration fixes in `100fc04` and Android interface updates through `9c0cd70`. Use the main project directory for continued development.
 
-- **Codex:** website frontend, FastAPI/backend, Epic Games, homelab, database migrations, deployment documentation and integrated verification.
-- **Antigravity:** Android/Capacitor implementation, native UX, APK builds and physical-device checks.
-- Preserve native Android files and Android-specific shared behavior. Changes to App.tsx, Layout.tsx, api.ts and serverConfig.ts must keep both web and native paths functional.
+## Client compatibility
 
-Earlier instructions assigning web Home Server implementation to Antigravity are superseded.
+Changes to App.tsx, Layout.tsx, api.ts, and serverConfig.ts must preserve both website and Android behavior, including native authentication persistence and server configuration.
 
 ## Implemented behavior
 
@@ -31,7 +29,7 @@ Earlier instructions assigning web Home Server implementation to Antigravity are
 - Real Epic account: 124 app records mapped to 114 canonical games (111 new, three existing Steam matches); 43 with reported playtime totaling 1,683,179 seconds; 90 achievement records; 124 acquisition timestamps; 35 owned DLC links; 70 cloud-save metadata records. These are dated verification results, not current inventory promises.
 - HP T630: 18 containers, six Compose projects, 216 services, mounted ZORO/SANJI/Samba and Tailscale. Seven availability checks were online. Actual temperature/SMART availability remains explicit.
 - Live web Overview visually checked against real telemetry. All resource pages and control-flow UI checked in a disposable fake-SSH environment, including rejection/cleared passwords, verified simulated actions, audit, bounded/SSE logs, fingerprint gating, empty states and a 390px layout.
-- No live disruptive server operation was tested. The real host remains read-only; administration/terminal stay disabled pending stronger SSH credentials or a dedicated key.
+- No live disruptive homelab control was tested. The earlier discovery was read-only. At migration time, the current database already had management and terminal enabled; those saved choices were preserved. Stronger SSH credentials or a dedicated key remain recommended before administration. Only the new Nexus containers were restarted for migration verification.
 - All 147 pre-import items and 611 books were preserved; Epic added 111 items. Komga's 20th Century Boys artwork proxy still returned HTTP 200.
 - Existing provider credentials were re-encrypted under an independent credential key in ignored .env. Five encrypted records were verified readable. Keep the key with its matching database.
 
@@ -39,21 +37,21 @@ Earlier instructions assigning web Home Server implementation to Antigravity are
 
 Before integration, both Windows and Linux backend suites passed 40 tests; frontend production and Docker builds passed. An isolated restore of the actual PostgreSQL backup upgraded through 005_homelab with original item/book counts intact.
 
-Post-integration verification passed all 40 backend tests, the merged web production build, frontend Docker build, Nginx configuration validation and Compose configuration validation. The Linux backend image also passed 40 tests; backend source matches the tested integration branch. The merged narrow-browser page selector was verified at 390px without horizontal page overflow or browser console errors. Native Android files match Antigravity's `ec26775`. A Docker Desktop missing-cache-snapshot error was resolved by rebuilding the backend without cache; no running database/container/volume was changed.
+Post-integration verification passed all 40 backend tests, the merged web production build, frontend Docker build, Nginx configuration validation and Compose configuration validation. The Linux backend image also passed 40 tests; backend source matches the tested integration branch. The merged narrow-browser page selector was verified at 390px without horizontal page overflow or browser console errors. The native Android files were checked against commit `ec26775`. A Docker Desktop missing-cache-snapshot error was resolved by rebuilding the backend without cache; no running database/container/volume was changed.
 
 The shared API helper preserves Android typed errors/persisted tokens/last-sync behavior while adding an optional timeout argument and linked caller cancellation. Management requests use bounded longer timeouts without automatic retry. A web page selector preserves access to all eleven views after the Android More navigation reconciliation.
 
-Antigravity reports debug APK compilation, ADB installation and successful backend connection. Codex has not independently verified the physical phone; final APK/device checks after shared-code changes remain Android-owner work.
+Earlier Android verification recorded debug APK compilation, ADB installation, and a successful backend connection. Physical-device installation was not repeated during the later APK publication. Recheck the device after shared-client changes.
 
 ## Documentation and next work
 
-- [Documentation index](docs/README.md): user/operator/developer reading order.
-- [Web operator guide](docs/HOMELAB_WEB_GUIDE.md): page matrix, SSH trust, settings, actions, logs, history and troubleshooting.
+- [Documentation index](README.md): user/operator/developer reading order.
+- [Web operator guide](HOMELAB_WEB_GUIDE.md): page matrix, SSH trust, settings, actions, logs, history and troubleshooting.
 - [API contract](API_CONTRACT.md): implemented endpoint shapes, authentication, nullable fields and streaming.
 - [Deployment](DEPLOYMENT.md): persistence, paired backups, credential keys and Windows-to-Linux migration.
-- [Verification report](docs/EPIC_HOMELAB_REPORT.md): dated results, measurements and limitations.
-- [Engineering invariants](AGENT.md): flush before aggregates, preserve overrides/artwork and exclude secrets from exports.
+- [Verification report](EPIC_HOMELAB_REPORT.md): dated results, measurements and limitations.
+- [Engineering invariants](ENGINEERING.md): flush before aggregates, preserve overrides/artwork and exclude secrets from exports.
 
 Keep the eight-item Read section, four-tab Statistics, Previously Played status, precise durations and entertainment data intact. The existing large web-bundle warning and Starlette/httpx deprecation warning are known non-failing checks. Wishlist, payment receipts, screenshot/genre/original-release enrichment and local launcher state are not provided by the current Epic integration when not returned by its source APIs.
 
-Nexus has not been deployed to the HP T630 by this task. Browser terminal UI is line-oriented; live terminal administration and live management controls still require deliberate owner-led verification. Do not put .env, dumps, keys, signing secrets or private diagnostic snapshots into Git.
+Nexus is deployed to the HP T630 as recorded above. Browser terminal UI is line-oriented; live terminal administration and live management controls still require deliberate owner-led verification. Do not put .env, dumps, keys, signing secrets or private diagnostic snapshots into Git.

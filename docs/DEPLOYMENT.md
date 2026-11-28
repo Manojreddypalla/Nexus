@@ -1,5 +1,9 @@
 # Nexus Docker deployment and Windows-to-Linux migration
 
+## Current HP T630 deployment
+
+The migration completed on 2026-11-29. Use `http://192.168.1.96:8088` on the LAN. The Windows backend is stopped. The [migration record](SERVER_MIGRATION_2026-11-29.md) contains the live layout, image tags, tested backups, Android setup, HTTPS deferral, and rollback procedure. Use [deploy/compose.server.yml](../deploy/compose.server.yml) for this image-based layout; it publishes only the frontend and keeps database/backend ports internal. [deploy/backup.sh](../deploy/backup.sh) is the private paired-backup helper.
+
 ## Runtime and private access
 
 Nexus runs as three containers: PostgreSQL 16, the FastAPI backend (including provider sync and homelab workers), and Nginx serving the shared web application. There is no extra container per feature, no GPU/Wine/official Epic launcher requirement, and no Docker socket mount.
@@ -14,7 +18,7 @@ Nginx and the development Vite proxy forward WebSocket upgrades. Nginx disables 
 - `./storage` contains artwork and operator backups. Keep it with the database.
 - Root `.env` contains deployment settings and the independent `NEXUS_CREDENTIAL_KEY`. Keep a private backup alongside the matching database backup. Never commit it.
 - Preserve `NEXUS_CREDENTIAL_KEY` exactly when moving hosts. Changing it without decrypting/re-encrypting stored credentials makes them unreadable. Preserve `NEXUS_SECRET_KEY` for existing Nexus sessions; deliberately rotating that JWT key logs clients out while the independent credential key keeps provider/SSH credentials readable.
-- Legendary does not write an account session file; tokens are encrypted in PostgreSQL. The image includes its GPL notice/license and the isolated worker source. See `backend/THIRD_PARTY_NOTICES.md`.
+- Legendary does not write an account session file; tokens are encrypted in PostgreSQL. The image includes its GPL notice/license and the isolated worker source. See [third-party notices](THIRD_PARTY_NOTICES.md).
 
 The Windows dev process previously used the default development JWT secret and its derived encryption key, which differed from root `.env`. During this work, the three existing provider credentials were verified, re-encrypted under a newly generated independent credential key, and preserved. Local browser sessions still use the existing dev JWT secret. Production must use a strong `NEXUS_SECRET_KEY` in root `.env` and require a fresh Nexus login. Do not copy the public development JWT secret into production.
 
@@ -52,4 +56,4 @@ Container/Compose/service controls require fresh Nexus-password confirmation and
 
 ## Validation performed here
 
-Both images built on Docker Desktop using Linux containers. Backend tests passed on Windows and in the Python 3.13 Linux image. Alembic passed on an empty SQLite database and on a network-isolated PostgreSQL 16 restore of the actual pre-change backup; all 147 pre-import library items and 611 books survived and revision reached `005_homelab`. This verifies the migration path, not a completed Linux production rollout. No Nexus deployment or disruptive command was applied to the HP T630.
+Both images built on Docker Desktop using Linux containers. Backend tests passed on Windows and in the Python 3.13 Linux image. Alembic passed on an empty SQLite database and on a network-isolated PostgreSQL 16 restore of the actual pre-change backup; all 147 pre-import library items and 611 books survived and revision reached `005_homelab`. Those initial checks verified the migration path. The later completed HP T630 rollout and Nexus-only restart are recorded in the migration report; no existing application's container or service was restarted for it.
