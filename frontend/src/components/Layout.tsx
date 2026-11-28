@@ -99,8 +99,8 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
 
   useEffect(() => {
     if (!isNativeApp()) return;
+    StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
     StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
-    StatusBar.setBackgroundColor({ color: "#09090b" }).catch(() => {});
 
     let backHandle: any;
     let stateHandle: any;
@@ -334,7 +334,7 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
       </aside>
 
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex min-h-14 pt-safe items-center justify-between border-b border-zinc-800/80 bg-[#09090b]/85 px-4 md:px-6 backdrop-blur-md">
+        <header className="sticky top-0 z-30 flex min-h-14 pt-safe items-center justify-between border-b border-white/10 bg-[#09090b]/70 px-4 md:px-6 backdrop-blur-xl">
           <button
             onClick={() => setPaletteOpen(true)}
             className="flex w-full max-w-md items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
@@ -381,7 +381,7 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-zinc-800/90 bg-[#0d0d11]/95 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-white/10 bg-[#09090b]/75 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl">
         {[
           { label: "Home", to: "/", icon: Home },
           { label: "Games", to: "/gaming/all", icon: Gamepad2 },
