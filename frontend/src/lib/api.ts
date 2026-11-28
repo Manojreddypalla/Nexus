@@ -1,4 +1,4 @@
-const API_BASE = "/api/v1";
+import { resolveApiUrl } from "./serverConfig";
 
 export function getToken(): string | null {
   return localStorage.getItem("nexus_token");
@@ -24,7 +24,24 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {})
     headers["Content-Type"] = "application/json";
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  let res: Response;
+  try {
+    res = await fetch(resolveApiUrl(path), {
+      ...options,
+      headers,
+      signal: options.signal ?? controller.signal,
+    });
+  } catch (err: any) {
+    clearTimeout(timeoutId);
+    if (err?.name === "AbortError") {
+      throw new Error("Request timed out. Check your connection or Tailscale status.");
+    }
+    throw new Error(err?.message || "Unable to reach Nexus server.");
+  }
+  clearTimeout(timeoutId);
+
   if (res.status === 401) {
     setToken(null);
     window.dispatchEvent(new Event("nexus:unauthorized"));

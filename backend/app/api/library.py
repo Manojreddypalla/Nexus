@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -19,14 +19,17 @@ from app.models.core import (
     MetadataOverride,
     Rating,
     Review,
+    SuppressedLibraryItem,
     Tag,
     User,
 )
-from app.models.gaming import Game, GameInstallation
+from app.models.provider_gaming import GameProviderOwnership
+from app.models.gaming import Game, GameInstallation, GamingSession
 from app.models.reading import Book, ReadingProgress, ReadingSeries
 from app.models.watching import Episode, Movie, Season, TelevisionSeries, WatchProgress
 from app.services.activity_service import record_activity
 from app.services.playtime_service import recalculate_game_playtime
+from app.services.reading_service import in_reading_list, reading_states
 
 router = APIRouter(prefix="/library", tags=["library"])
 
@@ -104,6 +107,7 @@ def _serialize_item_summary(db: Session, item: LibraryItem) -> Dict[str, Any]:
     artworks = db.scalars(select(Artwork).where(Artwork.library_item_id == item.id)).all()
     cover = next((a.url for a in artworks if a.kind == "cover" and a.is_primary), None) or next((a.url for a in artworks if a.kind == "cover"), None)
     banner = next((a.url for a in artworks if a.kind == "banner" and a.is_primary), None) or next((a.url for a in artworks if a.kind == "banner"), None)
+    icon = next((a.url for a in artworks if a.kind == "icon" and a.is_primary), None) or next((a.url for a in artworks if a.kind == "icon"), None)
     rating_obj = db.scalar(select(Rating).where(Rating.library_item_id == item.id, Rating.user_id == item.user_id))
 
     data: Dict[str, Any] = {
@@ -119,13 +123,17 @@ def _serialize_item_summary(db: Session, item: LibraryItem) -> Dict[str, Any]:
         "author": item.author,
         "artist": item.artist,
         "source": item.source,
+        "sources": sorted({item.source} | set(db.scalars(select(ExternalIdentifier.provider_type).where(ExternalIdentifier.library_item_id == item.id)))),
         "status": item.status,
+        "in_reading_list": in_reading_list(item),
         "is_favorite": item.is_favorite,
         "is_archived": item.is_archived,
         "is_hidden": item.is_hidden,
-        "is_demo": item.is_demo,
+        "is_available_on_provider": item.is_available_on_provider,
+        "provider_library_id": item.provider_library_id,
         "cover_url": cover,
         "banner_url": banner,
+        "icon_url": icon,
         "rating": rating_obj.score if rating_obj else None,
         "created_at": item.created_at.isoformat(),
         "updated_at": item.updated_at.isoformat(),
@@ -134,7 +142,17 @@ def _serialize_item_summary(db: Session, item: LibraryItem) -> Dict[str, Any]:
     if item.media_type == "game":
         g = db.get(Game, item.id)
         if g:
+            active_session = db.scalar(
+                select(GamingSession.id).where(
+                    GamingSession.game_id == item.id,
+                    GamingSession.is_active.is_(True),
+                )
+            )
+            ownerships = db.scalars(select(GameProviderOwnership).where(GameProviderOwnership.game_id == item.id)).all()
             data["game"] = {
+                "playtime_available": item.source != "epic" or any(o.playtime_seconds is not None for o in ownerships) or g.effective_playtime_seconds > 0,
+                "provider_playtime": [{"provider": o.provider_type, "seconds": o.playtime_seconds, "last_played_at": o.last_played_at.isoformat() if o.last_played_at else None} for o in ownerships],
+                "imported_playtime_policy": "largest provider aggregate; provider totals are kept separately",
                 "steam_appid": g.steam_appid,
                 "effective_playtime_seconds": g.effective_playtime_seconds,
                 "steam_playtime_seconds": g.steam_playtime_seconds,
@@ -144,6 +162,8 @@ def _serialize_item_summary(db: Session, item: LibraryItem) -> Dict[str, Any]:
                 "overlap_flagged": g.overlap_flagged,
                 "last_played_at": g.last_played_at.isoformat() if g.last_played_at else None,
                 "is_installed": g.is_installed,
+                "historical_engagement": "previously_played" if g.effective_playtime_seconds > 0 else "never_played",
+                "is_running": active_session is not None,
             }
     elif item.media_type == "movie":
         m = db.get(Movie, item.id)
@@ -166,16 +186,15 @@ def _serialize_item_summary(db: Session, item: LibraryItem) -> Dict[str, Any]:
         }
     elif item.media_type in ("manga", "comic"):
         rs = db.get(ReadingSeries, item.id)
-        books_done = 0
         if rs:
-            rps = db.scalars(select(ReadingProgress).where(ReadingProgress.series_id == item.id)).all()
-            books_done = sum(1 for r in rps if (r.local_completed_override if r.local_completed_override is not None else r.provider_completed))
+            reading_state = reading_states(db, item.user_id, [item])[item.id]
             data["reading"] = {
+                **reading_state,
                 "media_subtype": rs.media_subtype,
                 "publication_status": rs.publication_status,
-                "reading_status": rs.reading_status,
+                "reading_status": reading_state["reading_status"],
                 "total_books": rs.total_books,
-                "books_completed": books_done,
+                "books_completed": reading_state["completed_books"],
                 "total_pages": rs.total_pages,
             }
     return data
@@ -184,14 +203,16 @@ def _serialize_item_summary(db: Session, item: LibraryItem) -> Dict[str, Any]:
 @router.get("")
 def list_library(
     media_type: Optional[str] = None,
+    provider_library_id: Optional[str] = None,
     status_filter: Optional[str] = Query(default=None, alias="status"),
     search: Optional[str] = None,
     genre: Optional[str] = None,
     source: Optional[str] = None,
     favorite: Optional[bool] = None,
+    archived_only: bool = False,
+    played_only: bool = False,
     include_archived: bool = False,
     include_hidden: bool = False,
-    include_demo: bool = True,
     sort_by: str = "title",
     sort_dir: str = "asc",
     limit: int = Query(default=100, ge=1, le=500),
@@ -202,18 +223,20 @@ def list_library(
     stmt = select(LibraryItem).where(LibraryItem.user_id == user.id)
     if media_type:
         stmt = stmt.where(LibraryItem.media_type == media_type)
+    if provider_library_id:
+        stmt = stmt.where(LibraryItem.provider_library_id == provider_library_id)
     if status_filter:
         stmt = stmt.where(LibraryItem.status == status_filter)
     if source:
-        stmt = stmt.where(LibraryItem.source == source)
+        stmt = stmt.where(or_(LibraryItem.source == source, LibraryItem.id.in_(select(ExternalIdentifier.library_item_id).where(ExternalIdentifier.provider_type == source))))
     if favorite is not None:
         stmt = stmt.where(LibraryItem.is_favorite == favorite)
-    if not include_archived:
+    if archived_only:
+        stmt = stmt.where(LibraryItem.is_archived.is_(True))
+    elif not include_archived:
         stmt = stmt.where(LibraryItem.is_archived.is_(False))
     if not include_hidden:
         stmt = stmt.where(LibraryItem.is_hidden.is_(False))
-    if not include_demo:
-        stmt = stmt.where(LibraryItem.is_demo.is_(False))
     if search:
         stmt = stmt.where(LibraryItem.title.ilike(f"%{search}%"))
 
@@ -223,14 +246,24 @@ def list_library(
         items = [it for it in items if any(g_low == x.lower() for x in (it.genres or []))]
 
     serialized = [_serialize_item_summary(db, it) for it in items]
+    if played_only:
+        serialized = [x for x in serialized if (x.get("game") or {}).get("effective_playtime_seconds", 0) > 0]
 
     reverse = sort_dir.lower() == "desc"
     if sort_by == "playtime":
         serialized.sort(key=lambda x: (x.get("game") or {}).get("effective_playtime_seconds", 0), reverse=reverse)
+    elif sort_by == "last_played":
+        serialized.sort(key=lambda x: (x.get("game") or {}).get("last_played_at") or "", reverse=reverse)
     elif sort_by == "rating":
         serialized.sort(key=lambda x: x.get("rating") or 0.0, reverse=reverse)
     elif sort_by == "release_date":
         serialized.sort(key=lambda x: x.get("release_date") or "", reverse=reverse)
+    elif sort_by == "status":
+        status_order = {"playing": 0, "watching": 0, "reading": 0, "replaying": 1,
+                        "100_completed": 2, "completed": 3, "unspecified": 4,
+                        "on_hold": 5, "dropped": 6, "backlog": 7, "plan_to_read": 7,
+                        "plan_to_watch": 7, "wishlist": 8, "not_played": 9, "not_started": 9}
+        serialized.sort(key=lambda x: (status_order.get(x["status"], 10), x["title"].casefold()), reverse=reverse)
     else:
         serialized.sort(key=lambda x: (x.get("title") or "").lower(), reverse=reverse)
 
@@ -325,6 +358,14 @@ def get_library_item(
 
     result = _serialize_item_summary(db, item)
     result["custom_fields"] = item.custom_fields
+    result["in_watchlist"] = item.in_watchlist
+    result["provider_is_favorite"] = item.provider_is_favorite
+    result["community_rating"] = item.community_rating
+    result["critic_rating"] = item.critic_rating
+    result["official_rating"] = item.official_rating
+    result["tagline"] = item.tagline
+    result["studios"] = item.studios
+    result["external_provider_ids"] = item.external_provider_ids
     result["artworks"] = [
         {"id": a.id, "kind": a.kind, "source": a.source, "url": a.url, "is_primary": a.is_primary}
         for a in db.scalars(select(Artwork).where(Artwork.library_item_id == item.id)).all()
@@ -412,6 +453,12 @@ def get_library_item(
                     for ach in g.achievements
                 ],
             }
+    elif item.media_type == "movie":
+        m = db.get(Movie, item.id)
+        if m:
+            result["media_info"] = m.media_info_json
+            result["director"] = m.director
+            result["cast_list"] = m.cast_list
     elif item.media_type in ("tv_show", "anime"):
         seasons = db.scalars(select(Season).where(Season.series_id == item.id).order_by(Season.season_number)).all()
         result["seasons"] = [
@@ -419,12 +466,20 @@ def get_library_item(
                 "id": s.id,
                 "season_number": s.season_number,
                 "title": s.title,
+                "overview": s.overview,
                 "episodes": [
                     {
                         "id": ep.id,
                         "episode_number": ep.episode_number,
                         "title": ep.title,
+                        "overview": ep.overview,
                         "runtime_seconds": ep.runtime_seconds,
+                        "air_date": ep.air_date,
+                        "is_played": ep.is_played,
+                        "position_seconds": ep.position_seconds,
+                        "completion_percent": ep.completion_percent,
+                        "last_played_at": ep.last_played_at.isoformat() if ep.last_played_at else None,
+                        "media_info": ep.media_info_json,
                     }
                     for ep in db.scalars(select(Episode).where(Episode.season_id == s.id).order_by(Episode.episode_number)).all()
                 ],
@@ -448,6 +503,7 @@ def get_library_item(
                     "volume_label": b.volume_label,
                     "page_count": b.page_count,
                     "cover_url": b.cover_url,
+                    "progress_known": b.id in rps,
                     "completed": (
                         rps[b.id].local_completed_override
                         if b.id in rps and rps[b.id].local_completed_override is not None
@@ -569,12 +625,24 @@ def restore_metadata_field(
 @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_library_item(
     item_id: str,
+    suppress: bool = False,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     item = db.get(LibraryItem, item_id)
     if not item or item.user_id != user.id:
         raise HTTPException(status_code=404, detail="Library item not found")
+    if suppress:
+        for ext in db.scalars(select(ExternalIdentifier).where(ExternalIdentifier.library_item_id == item.id)).all():
+            if ext.provider_connection_id:
+                existing_sup = db.scalar(
+                    select(SuppressedLibraryItem).where(
+                        SuppressedLibraryItem.provider_connection_id == ext.provider_connection_id,
+                        SuppressedLibraryItem.external_id == ext.external_id,
+                    )
+                )
+                if not existing_sup:
+                    db.add(SuppressedLibraryItem(provider_connection_id=ext.provider_connection_id, external_id=ext.external_id))
     db.delete(item)
     db.commit()
 
@@ -621,6 +689,8 @@ def merge_items(
         pg = db.get(Game, primary.id)
         dg = db.get(Game, dup.id)
         if pg and dg:
+            for owned in db.scalars(select(GameProviderOwnership).where(GameProviderOwnership.game_id == dup.id)):
+                owned.game_id = primary.id
             for inst in dg.installations:
                 inst.game_id = pg.library_item_id
             for sess in dg.sessions:

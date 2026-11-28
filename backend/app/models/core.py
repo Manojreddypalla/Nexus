@@ -55,7 +55,14 @@ class UserPreference(Base):
     default_library_view: Mapped[str] = mapped_column(String(24), default="grid", nullable=False)
     card_size: Mapped[str] = mapped_column(String(24), default="medium", nullable=False)
     dashboard_widgets: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
-    demo_mode_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    timezone: Mapped[str] = mapped_column(String(64), default="UTC", nullable=False)
+    date_format: Mapped[str] = mapped_column(String(32), default="MMM d, yyyy", nullable=False)
+    time_format: Mapped[str] = mapped_column(String(16), default="24h", nullable=False)
+    duration_format: Mapped[str] = mapped_column(String(16), default="hours_minutes", nullable=False)
+    default_homepage: Mapped[str] = mapped_column(String(64), default="/", nullable=False)
+    global_sync_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    max_artwork_cache_mb: Mapped[int] = mapped_column(Integer, default=1024, nullable=False)
+    demo_mode_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
     user: Mapped["User"] = relationship(back_populates="preferences")
@@ -66,19 +73,46 @@ class ProviderConnection(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    provider_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)  # steam | jellyfin | komga
+    provider_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)  # steam | jellyfin | komga | epic
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     base_url: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     encrypted_credentials: Mapped[str] = mapped_column(Text, default="", nullable=False)
     config_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_paused: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_disconnected: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     sync_interval_minutes: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
+    activity_interval_seconds: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
     last_sync_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_attempted_sync_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_sync_status: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    next_retry_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    libraries: Mapped[List["ProviderLibrary"]] = relationship(back_populates="provider_connection", cascade="all, delete-orphan")
+
+
+class ProviderLibrary(Base):
+    __tablename__ = "provider_libraries"
+    __table_args__ = (UniqueConstraint("provider_connection_id", "external_library_id", name="uq_provider_lib_ext"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    provider_connection_id: Mapped[str] = mapped_column(ForeignKey("provider_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider_type: Mapped[str] = mapped_column(String(32), nullable=False)  # jellyfin | komga
+    external_library_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    original_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    display_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    icon: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    media_category: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    is_hidden: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_sync_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_synced_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    provider_connection: Mapped["ProviderConnection"] = relationship(back_populates="libraries")
 
 
 class LibraryItem(Base):
@@ -100,9 +134,20 @@ class LibraryItem(Base):
     source: Mapped[str] = mapped_column(String(64), default="manual", nullable=False)  # manual | steam | jellyfin | komga | standalone
     status: Mapped[str] = mapped_column(String(32), default="not_started", nullable=False, index=True)
     is_favorite: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    provider_is_favorite: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    in_watchlist: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_hidden: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
+    provider_library_id: Mapped[Optional[str]] = mapped_column(ForeignKey("provider_libraries.id", ondelete="SET NULL"), nullable=True, index=True)
+    is_available_on_provider: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    community_rating: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    critic_rating: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    official_rating: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    tagline: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    studios: Mapped[List[str]] = mapped_column(JSON, default=list, nullable=False)
+    external_provider_ids: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    date_created_provider: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     custom_fields: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
@@ -218,10 +263,21 @@ class Review(Base):
     title: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     body: Mapped[str] = mapped_column(Text, default="", nullable=False)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_spoiler: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
     library_item: Mapped["LibraryItem"] = relationship(back_populates="reviews")
+
+
+class SuppressedLibraryItem(Base):
+    __tablename__ = "suppressed_library_items"
+    __table_args__ = (UniqueConstraint("provider_connection_id", "external_id", name="uq_suppressed_ext_item"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    provider_connection_id: Mapped[str] = mapped_column(ForeignKey("provider_connections.id", ondelete="CASCADE"), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
 class Collection(Base):

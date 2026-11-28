@@ -1,61 +1,45 @@
-# NEXUS — Self-Hosted Personal Entertainment Operating System
+# NEXUS v0.2 — Personal Entertainment Operating System
 
-Nexus is an open-source, self-hosted personal entertainment management platform that consolidates **PC Gaming** (Steam & standalone), **Movies / TV / Anime** (Jellyfin), and **Manga / Comics** (Komga) into a single dark-mode command center.
+Nexus is a self-hosted, single-user personal entertainment management platform consolidating **PC Gaming** (Steam, Epic Games import, standalone/DRM-free), **Movies / TV / Anime** (Jellyfin), and **Manga / Comics / Books** (Komga) into a unified web interface.
 
-> Nexus does not replace Jellyfin or Komga as media servers. It communicates with them via their REST APIs while keeping your local edits, ratings, reviews, and playtime adjustments strictly owned by you.
-
----
-
-## Demo Mode Walkthrough
-
-You can explore Nexus immediately without configuring Steam, Jellyfin, or Komga:
-
-1. Start the backend and frontend (or run `docker compose up -d --build`).
-2. Open `http://127.0.0.1:5173/`.
-3. Click **Launch Instant Demo Mode** on the sign-in screen.
-4. Explore the pre-seeded library:
-   - **PC Gaming (11 titles)**: *Red Dead Redemption 2* (demonstrating **215h Steam + 50h manual adjustment = 265h**), *GTA V*, *GTA IV*, *GTA Vice City*, *The Witcher 3*, *Cyberpunk 2077*, *Elden Ring*, *Sekiro*, *Assassin's Creed IV: Black Flag*, *Resident Evil 4*, and *Death Stranding*.
-   - **Movies, TV & Anime (9 titles)**: *Interstellar*, *The Dark Knight*, *Dune*, *Blade Runner 2049*, *Breaking Bad*, *Better Call Saul*, *Vinland Saga*, *Frieren*, and *Monster*.
-   - **Manga & Comics (11 titles)**: *Vagabond*, *Berserk*, *Vinland Saga*, *The Climber*, *Goodnight Punpun*, *Mushishi*, *Monster*, *Yokohama Kaidashi Kikou*, *Batman*, *The Flash*, and *Green Lantern*.
-   - **Mixed-Media Collections**: *Rockstar Games*, *Soulslike Games*, *Christopher Nolan Movies*, *Samurai Stories*, *Favorite Manga*, and *Entertainment Backlog*.
-5. Try these workflows in Demo Mode:
-   - Press `Ctrl+K` anywhere to open the **Command Palette** and jump to any title or page.
-   - Right-click any media card for quick actions (Favorite, Mark Completed, Archive).
-   - Open *Red Dead Redemption 2* to test the **Start/Stop Session Timer**, **Historical Playtime Adjustments**, **Metadata Overrides**, and **Drag-and-Drop Cover Upload**.
-   - Visit **Settings** (`/system/settings`) to **Seed** or **Clear** demo data at any time.
+All everyday administration—adding/editing items, metadata overrides, artwork uploads, playtime adjustments, provider credentials, dynamic library visibility, activity editing, and backups—is managed directly through the Nexus website.
 
 ---
 
 ## Quick Start
 
-### Option 1: Docker Compose (Recommended for Self-Hosting)
+### Docker Compose (Production / Home Server)
 ```bash
 cp .env.example .env
-# Edit .env and set a strong NEXUS_SECRET_KEY
+# Set a strong NEXUS_SECRET_KEY in .env
 docker compose up -d --build
 ```
-- Web UI: `http://localhost:3000`
-- Backend API & OpenAPI Docs: `http://localhost:8000/docs`
+- **Web UI**: `http://localhost:3000`
+- **Backend API & OpenAPI Docs**: `http://localhost:8000/docs`
 
-### Option 2: Local Development
-**Backend**
-```bash
-cd backend
-pip install -r requirements.txt
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-**Frontend**
-```bash
-cd frontend
-npm install
-npm run dev -- --host 127.0.0.1 --port 5173
-```
+### Local Development
+1. Start PostgreSQL: `docker compose up -d db`
+2. Backend:
+   ```bash
+   cd backend
+   python -m alembic upgrade head
+   python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+   ```
+3. Frontend:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev -- --host 127.0.0.1 --port 5173
+   ```
 
 ---
 
-## Documentation Index
-- [AGENT.md](AGENT.md) — Troubleshooting guide, architecture invariants, and conventions for AI agents & contributors.
-- [PROGRESS.md](PROGRESS.md) — Current implementation status across Phases 1–4 and test coverage.
-- [TECH_STACK.md](TECH_STACK.md) — Exact versions and rationale for every technology choice.
-- [docs/architecture.md](docs/architecture.md) — System design and data ownership principles.
+## Documentation
+- [ARCHITECTURE.md](ARCHITECTURE.md) — System architecture & modular monolith design
+- [DATABASE.md](DATABASE.md) — Relational schema & ER diagram
+- [API.md](API.md) — REST API reference
+- [INTEGRATIONS.md](INTEGRATIONS.md) — Steam, Jellyfin, Komga, and Epic Games setup & capabilities
+- [DECISIONS.md](DECISIONS.md) — Architectural decision log
+- [ROADMAP.md](ROADMAP.md) — Future Phase 4 & local AI agent architecture
+- [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) — Release history & changelog
+- [AGENT.md](AGENT.md) — Troubleshooting & engineering invariants

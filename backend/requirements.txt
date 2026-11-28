@@ -13,3 +13,6 @@ argon2-cffi>=23.1.0
 pillow>=11.0.0
 pytest>=8.3.0
 pytest-asyncio>=0.24.0
+
+# Headless Epic worker (GPL-3.0; see THIRD_PARTY_NOTICES.md)
+legendary-gl==0.21.1

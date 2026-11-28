@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -17,6 +17,7 @@ class Movie(Base):
     cast_list: Mapped[List[str]] = mapped_column(JSON, default=list, nullable=False)
     jellyfin_item_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, index=True)
     jellyfin_library_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    media_info_json: Mapped[Dict] = mapped_column(JSON, default=dict, nullable=False)
 
     library_item = relationship("LibraryItem", backref="movie_detail", uselist=False)
 
@@ -64,6 +65,11 @@ class Episode(Base):
     runtime_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     air_date: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     jellyfin_item_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, index=True)
+    is_played: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    position_seconds: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    completion_percent: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    last_played_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    media_info_json: Mapped[Dict] = mapped_column(JSON, default=dict, nullable=False)
 
     season = relationship("Season", back_populates="episodes")
     series = relationship("TelevisionSeries", back_populates="episodes")
@@ -101,3 +107,32 @@ class WatchSession(Base):
     is_estimated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     source: Mapped[str] = mapped_column(String(32), default="manual", nullable=False)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+
+class JellyfinQueueItem(Base):
+    """Persisted Resume (Continue Watching) and Next Up entries from Jellyfin."""
+
+    __tablename__ = "jellyfin_queue_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    provider_connection_id: Mapped[str] = mapped_column(ForeignKey("provider_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    jellyfin_user_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    queue_type: Mapped[str] = mapped_column(String(24), nullable=False, index=True)  # resume | next_up
+    jellyfin_item_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    library_item_id: Mapped[Optional[str]] = mapped_column(ForeignKey("library_items.id", ondelete="SET NULL"), nullable=True)
+    series_jellyfin_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    series_title: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    media_type: Mapped[str] = mapped_column(String(32), default="Episode", nullable=False)
+    season_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    episode_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    overview: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    position_seconds: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    runtime_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    completion_percent: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    last_played_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    image_url: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    external_url: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    position_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)

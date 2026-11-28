@@ -3,7 +3,10 @@ from app.providers.jellyfin import JellyfinProvider
 from app.providers.komga import KomgaProvider
 from app.providers.steam import SteamProvider
 
+from app.providers.epic import EpicProvider
+
 PROVIDER_REGISTRY = {
+    "epic": EpicProvider,
     "steam": SteamProvider,
     "jellyfin": JellyfinProvider,
     "komga": KomgaProvider,

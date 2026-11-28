@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   Home,
   Activity,
@@ -12,8 +13,6 @@ import {
   Layers,
   Bookmark,
   Film,
-  Tv,
-  Sparkles,
   BookOpen,
   Heart,
   FolderKanban,
@@ -27,9 +26,17 @@ import {
   PanelLeftOpen,
   Search,
   LogOut,
+  Radio,
+  Sparkles,
+  EyeOff,
+  SkipForward,
+  Menu,
+  X,
 } from "lucide-react";
+import { App as CapApp } from "@capacitor/app";
 import { CommandPalette } from "./CommandPalette";
-import { setToken } from "../lib/api";
+import { apiFetch, setToken } from "../lib/api";
+import { isNativeApp } from "../lib/serverConfig";
 
 interface NavItem {
   label: string;
@@ -37,71 +44,37 @@ interface NavItem {
   icon: React.FC<{ className?: string }>;
 }
 
-const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
-  {
-    title: "Overview",
-    items: [
-      { label: "Home", to: "/", icon: Home },
-      { label: "Activity", to: "/activity", icon: Activity },
-      { label: "Statistics", to: "/statistics", icon: BarChart3 },
-      { label: "Calendar", to: "/calendar", icon: Calendar },
-    ],
-  },
-  {
-    title: "Gaming",
-    items: [
-      { label: "All Games", to: "/gaming/all", icon: Gamepad2 },
-      { label: "Recently Played", to: "/gaming/recent", icon: Clock },
-      { label: "Currently Playing", to: "/gaming/playing", icon: Play },
-      { label: "Completed", to: "/gaming/completed", icon: CheckCircle2 },
-      { label: "Backlog", to: "/gaming/backlog", icon: Layers },
-      { label: "Wishlist", to: "/gaming/wishlist", icon: Bookmark },
-    ],
-  },
-  {
-    title: "Watch",
-    items: [
-      { label: "Movies", to: "/watch/movies", icon: Film },
-      { label: "TV Shows", to: "/watch/shows", icon: Tv },
-      { label: "Anime", to: "/watch/anime", icon: Sparkles },
-      { label: "Continue Watching", to: "/watch/continue", icon: Play },
-      { label: "Watchlist", to: "/watch/watchlist", icon: Bookmark },
-    ],
-  },
-  {
-    title: "Read",
-    items: [
-      { label: "Manga", to: "/read/manga", icon: BookOpen },
-      { label: "Comics", to: "/read/comics", icon: BookOpen },
-      { label: "Continue Reading", to: "/read/continue", icon: Play },
-      { label: "Reading List", to: "/read/list", icon: Bookmark },
-      { label: "Completed Series", to: "/read/completed", icon: CheckCircle2 },
-    ],
-  },
-  {
-    title: "Personal",
-    items: [
-      { label: "Favorites", to: "/personal/favorites", icon: Heart },
-      { label: "Collections", to: "/personal/collections", icon: FolderKanban },
-      { label: "Reviews", to: "/personal/reviews", icon: MessageSquare },
-      { label: "Yearly Recap", to: "/personal/recap", icon: Award },
-    ],
-  },
-  {
-    title: "System",
-    items: [
-      { label: "Integrations", to: "/system/integrations", icon: Plug },
-      { label: "Server Management", to: "/system/servers", icon: Server },
-      { label: "Import / Export", to: "/system/import-export", icon: Download },
-      { label: "Settings", to: "/system/settings", icon: Settings },
-    ],
-  },
-];
-
 export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ appName = "Nexus", onLogout }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    let handle: any;
+    CapApp.addListener("backButton", ({ canGoBack }) => {
+      if (mobileMenuOpen) {
+        setMobileMenuOpen(false);
+      } else if (paletteOpen) {
+        setPaletteOpen(false);
+      } else if (canGoBack) {
+        navigate(-1);
+      } else {
+        CapApp.exitApp();
+      }
+    }).then((h) => {
+      handle = h;
+    });
+    return () => {
+      handle?.remove?.();
+    };
+  }, [mobileMenuOpen, paletteOpen, navigate]);
+
+  const { data: jfLibs } = useQuery({
+    queryKey: ["provider-libraries", "jellyfin"],
+    queryFn: () => apiFetch<any[]>("/providers/libraries?provider_type=jellyfin&video_only=true"),
+  });
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -116,11 +89,92 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
+  const navGroups: { title: string; items: NavItem[] }[] = [
+    {
+      title: "Overview",
+      items: [
+        { label: "Home", to: "/", icon: Home },
+        { label: "Activity", to: "/activity", icon: Activity },
+        { label: "Statistics", to: "/statistics", icon: BarChart3 },
+        { label: "Calendar", to: "/calendar", icon: Calendar },
+      ],
+    },
+    {
+      title: "Gaming",
+      items: [
+        { label: "All Games", to: "/gaming/all", icon: Gamepad2 },
+        { label: "Recently Played", to: "/gaming/recent", icon: Clock },
+        { label: "Currently Playing", to: "/gaming/playing", icon: Play },
+        { label: "Completed", to: "/gaming/completed", icon: CheckCircle2 },
+        { label: "Backlog", to: "/gaming/backlog", icon: Layers },
+        { label: "Wishlist", to: "/gaming/wishlist", icon: Bookmark },
+      ],
+    },
+    {
+      title: "Watch",
+      items: [
+        { label: "All Media", to: "/watch/all", icon: Film },
+        { label: "Continue Watching", to: "/watch/continue", icon: Play },
+        { label: "Next Up", to: "/watch/next-up", icon: SkipForward },
+        { label: "Now Watching", to: "/watch/now", icon: Radio },
+        { label: "Recently Watched", to: "/watch/recent", icon: Clock },
+        { label: "Watched", to: "/watch/watched", icon: CheckCircle2 },
+        { label: "Unwatched", to: "/watch/unwatched", icon: EyeOff },
+        { label: "Recently Added", to: "/watch/added", icon: Sparkles },
+        { label: "Watchlist", to: "/watch/watchlist", icon: Bookmark },
+      ],
+    },
+    ...(jfLibs && jfLibs.length > 0
+      ? [
+          {
+            title: "Jellyfin Libraries",
+            items: jfLibs.map((l) => ({
+              label: l.display_name,
+              to: `/watch/library/${l.id}`,
+              icon: Film,
+            })),
+          },
+        ]
+      : []),
+    {
+      title: "Read",
+      items: [
+        { label: "All Books", to: "/read/all", icon: BookOpen },
+        { label: "Continue Reading", to: "/read/continue", icon: Play },
+        { label: "Recently Read", to: "/read/recent", icon: Clock },
+        { label: "Currently Reading", to: "/read/reading", icon: BookOpen },
+        { label: "Completed", to: "/read/completed", icon: CheckCircle2 },
+        { label: "Unread", to: "/read/unread", icon: EyeOff },
+        { label: "Recently Added", to: "/read/added", icon: Sparkles },
+        { label: "Reading List", to: "/read/list", icon: Bookmark },
+      ],
+    },
+    {
+      title: "Personal",
+      items: [
+        { label: "Favorites", to: "/personal/favorites", icon: Heart },
+        { label: "Collections", to: "/personal/collections", icon: FolderKanban },
+        { label: "Reviews", to: "/personal/reviews", icon: MessageSquare },
+        { label: "Yearly Recap", to: "/personal/recap", icon: Award },
+      ],
+    },
+    {
+      title: "System",
+      items: [
+        { label: "Integrations", to: "/system/integrations", icon: Plug },
+        { label: "Server Management", to: "/system/servers", icon: Server },
+        { label: "Import / Export", to: "/system/import-export", icon: Download },
+        { label: "Settings", to: "/system/settings", icon: Settings },
+      ],
+    },
+  ];
+
   return (
     <div className="flex min-h-screen bg-[#09090b] text-zinc-100">
+      {/* Desktop & Tablet Sidebar / Rail */}
       <aside
-        className={`sticky top-0 flex h-screen flex-col border-r border-zinc-800/80 bg-[#0d0d11] transition-all duration-200 ${
-          collapsed ? "w-16" : "w-60"
+        className={`hidden md:flex sticky top-0 h-screen flex-col border-r border-zinc-800/80 bg-[#0d0d11] transition-all duration-200 ${
+          collapsed ? "w-16" : "md:w-16 lg:w-60"
         }`}
       >
         <div className="flex h-14 items-center justify-between border-b border-zinc-800/80 px-3">
@@ -142,7 +196,7 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
         </div>
 
         <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
-          {NAV_GROUPS.map((group) => (
+          {navGroups.map((group) => (
             <div key={group.title}>
               {!collapsed && (
                 <div className="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
@@ -203,14 +257,107 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
             <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">Ctrl+K</kbd>
           </button>
           <div className="ml-4 flex items-center gap-2 text-xs text-zinc-500">
-            <span className="hidden sm:inline">Personal Entertainment OS</span>
+            <span className="hidden sm:inline">Nexus v0.2</span>
           </div>
         </header>
 
-        <main className="flex-1 p-6">
+        <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6">
           <Outlet />
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-zinc-800/90 bg-[#0d0d11]/95 px-2 py-2 backdrop-blur-md">
+        {[
+          { label: "Home", to: "/", icon: Home },
+          { label: "Games", to: "/gaming/all", icon: Gamepad2 },
+          { label: "Watch", to: "/watch/continue", icon: Film },
+          { label: "Read", to: "/read/all", icon: BookOpen },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <NavLink
+              key={tab.to}
+              to={tab.to}
+              end={tab.to === "/"}
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-0.5 rounded-lg px-3 py-1 text-[11px] font-medium ${
+                  isActive ? "text-indigo-400" : "text-zinc-400"
+                }`
+              }
+            >
+              <Icon className="h-5 w-5" />
+              <span>{tab.label}</span>
+            </NavLink>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          className="flex flex-col items-center gap-0.5 rounded-lg px-3 py-1 text-[11px] font-medium text-zinc-400"
+        >
+          <Menu className="h-5 w-5" />
+          <span>More</span>
+        </button>
+      </nav>
+
+      {/* Mobile More Drawer */}
+      {mobileMenuOpen && (
+        <div className="md:hidden fixed inset-0 z-50 flex flex-col bg-[#09090b]/95 backdrop-blur-md">
+          <div className="flex h-14 items-center justify-between border-b border-zinc-800 px-4">
+            <span className="font-semibold text-white">{appName} Navigation</span>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-4 space-y-5">
+            {navGroups.map((group) => (
+              <div key={group.title}>
+                <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  {group.title}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={({ isActive }) =>
+                          `flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-medium ${
+                            isActive
+                              ? "border-indigo-500/40 bg-indigo-600/15 text-indigo-300"
+                              : "border-zinc-800 bg-zinc-900/70 text-zinc-300"
+                          }`
+                        }
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setToken(null);
+                onLogout();
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 py-3 text-xs font-medium text-zinc-300"
+            >
+              <LogOut className="h-4 w-4" /> Sign out
+            </button>
+          </div>
+        </div>
+      )}
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>

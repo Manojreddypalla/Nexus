@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import analytics, artwork, auth, collections, gaming, library, media_progress, providers, system
+from app.api import epic, analytics, artwork, auth, collections, gaming, library, media_progress, providers, read, system, watch
 from app.core.config import get_settings
 from app.core.database import Base, engine
 from app.jobs.sync_scheduler import sync_scheduler_loop
@@ -38,15 +38,29 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+cors_origins = list(
+    dict.fromkeys(
+        [
+            *settings.cors_origins_list,
+            "capacitor://localhost",
+            "ionic://localhost",
+            "http://localhost",
+            "https://localhost",
+        ]
+    )
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins_list,
+    allow_origins=cors_origins,
+    allow_origin_regex=r"^https://.*\.ts\.net$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 API_PREFIX = "/api/v1"
+app.include_router(epic.router, prefix=API_PREFIX)
 app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(library.router, prefix=API_PREFIX)
 app.include_router(gaming.router, prefix=API_PREFIX)
@@ -56,6 +70,8 @@ app.include_router(collections.router, prefix=API_PREFIX)
 app.include_router(providers.router, prefix=API_PREFIX)
 app.include_router(analytics.router, prefix=API_PREFIX)
 app.include_router(system.router, prefix=API_PREFIX)
+app.include_router(watch.router, prefix=API_PREFIX)
+app.include_router(read.router, prefix=API_PREFIX)
 
 
 @app.get("/health")
