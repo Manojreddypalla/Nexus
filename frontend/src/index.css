@@ -4,6 +4,8 @@
 
 :root {
   --nexus-accent: #6366f1;
+  color-scheme: dark;
+  accent-color: var(--nexus-accent);
 }
 
 body {
