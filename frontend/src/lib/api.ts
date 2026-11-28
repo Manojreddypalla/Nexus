@@ -59,15 +59,19 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {},
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const cancel = () => controller.abort();
+  options.signal?.addEventListener("abort", cancel, { once: true });
+  if (options.signal?.aborted) controller.abort();
   let res: Response;
   try {
     res = await fetch(resolveApiUrl(path), {
       ...options,
       headers,
-      signal: options.signal ?? controller.signal,
+      signal: controller.signal,
     });
   } catch (err: any) {
     clearTimeout(timeoutId);
+    options.signal?.removeEventListener("abort", cancel);
     window.dispatchEvent(new Event("nexus:unreachable"));
     if (err?.name === "AbortError") {
       throw new Error("Request timed out. Check your connection or Tailscale status.");
@@ -75,6 +79,7 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {},
     throw new Error(err?.message || "Unable to reach Nexus server.");
   }
   clearTimeout(timeoutId);
+  options.signal?.removeEventListener("abort", cancel);
 
   if (res.status === 401) {
     setToken(null);

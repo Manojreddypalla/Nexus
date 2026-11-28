@@ -11,11 +11,20 @@
 
 ## 3. Komga
 - **Setup**: In Komga → **Account Settings → API Keys**, generate a key named `Nexus`, then enter your Komga URL and API key (`X-API-Key`).
-- **Capabilities**: Dynamic library discovery (`/api/v1/libraries`) populating the **Read** sidebar, series/book/page sync (`/api/v1/series/list`), and reading progress observation without fabricating reading duration. Read-only by default.
+- **Capabilities**: Library discovery, series/book/page synchronization, authenticated artwork and progress observation without fabricating reading duration. The fixed eight-item Read section remains compact; library filtering is inside the book views. Read-only by default.
 
-## 4. Epic Games (Experimental / Import-Only)
-- **Setup**: Epic Games does not offer an official consumer library API. Export your library with Legendary:
-  ```bash
-  legendary list-games --json > epic.json
-  ```
-  Then upload or paste `epic.json` in **System → Import / Export → Epic Games Import** for duplicate detection, preview, and import.
+## 4. Epic Games
+
+- **Connect**: Open Integrations → Epic Games → Connect. Sign in and complete 2FA on Epic's own website, then paste its one-use authorization code/JSON into Nexus within ten minutes. Do not enter an Epic password into Nexus.
+- **Foundation**: Pinned Legendary 0.21.1 runs in a short-lived headless worker. Access/refresh tokens are encrypted on the backend; refresh rotation is saved before optional metadata retrieval. Reauthentication must match the connected account.
+- **Sync**: Six hours by default, configurable, with manual Sync Now, test, pause/resume and disconnect. Disconnect removes local tokens while retaining imported games. Failed syncs preserve existing data.
+- **Library**: Canonical games can have Steam and Epic ownership. Source filtering includes those shared games. Each provider's nullable playtime remains separate; the imported baseline uses the largest known aggregate to avoid potential overlap. Manual sessions, adjustments and overrides remain authoritative.
+- **Metadata**: Owned apps, descriptions, developers/artwork, supported achievements, explicit acquisition dates, owned DLC links and optional cloud-save metadata are imported when returned. Cloud metadata excludes signed download links and never downloads saves.
+- **Limits**: Missing last-played dates, original release dates, genres, screenshots, profile information and other fields remain unknown. Acquisitions do not distinguish purchases from free claims. Wishlist, payment receipts/prices and local install state are not supplied by this integration. Imported lifetime playtime creates no fictional sessions.
+- **Fallback**: Legendary JSON/CSV preview/import remains in System → Import / Export. An official Epic launcher, Wine, GPU or graphical environment is not required.
+
+See [API_CONTRACT.md](API_CONTRACT.md) for exact calls, [the dated verification report](docs/EPIC_HOMELAB_REPORT.md) for live results and `backend/THIRD_PARTY_NOTICES.md` for dependency/license notices.
+
+## 5. Homelab SSH
+
+Add configured Linux hosts from Home Server → Servers or SSH Connections. Verify their host fingerprints before accepting them. Credentials stay encrypted on the backend; ordinary monitoring is read-only. Management and terminal are separately disabled by default and require deliberate configuration/reauthentication. Neither the browser nor Android opens SSH independently. See [the web guide](docs/HOMELAB_WEB_GUIDE.md).

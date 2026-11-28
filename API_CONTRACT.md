@@ -57,7 +57,7 @@ Optional terminal: WebSocket `/api/v1/homelab/hosts/{id}/terminal`. First JSON f
 
 ## Database and rollout
 
-Additive migrations: 004_epic_integration (provider ownership, auth attempts, sync leases) and 005_homelab (hosts, samples, monitors, approvals and audit). Preserve PostgreSQL and storage volumes. Carry the same NEXUS_SECRET_KEY and NEXUS_CREDENTIAL_KEY when moving hosts; changing these independently can make saved tokens/SSH credentials unreadable.
+Additive migrations: 004_epic_integration (provider ownership, auth attempts, sync leases) and 005_homelab (hosts, samples, monitors, approvals and audit). Preserve PostgreSQL and storage volumes. Carry the matching NEXUS_CREDENTIAL_KEY when moving the database; changing it without re-encryption makes saved provider/SSH credentials unreadable. With an independent credential key configured, rotating NEXUS_SECRET_KEY invalidates Nexus login sessions without changing credential encryption.
 
 Integration gate: backend tests, frontend build, Docker build and Android branch verification must be recorded before final merge. No Android worktree files are owned or edited by this backend task.
 
