@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, List, Rows3, Plus, Search, Archive, CheckSquare } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { MediaCard, LibraryItemSummary } from "../components/MediaCard";
+import { NexusSelect } from "../components/NexusSelect";
 
 interface LibraryPageProps {
   title: string;
@@ -122,39 +123,51 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5">
+          <div className="flex min-h-[38px] items-center gap-2 rounded-xl border border-white/10 bg-[#14141c] px-3 py-1.5">
             <Search className="h-3.5 w-3.5 text-zinc-500" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter..."
-              className="w-36 bg-transparent text-xs text-white focus:outline-none"
+              className="w-32 sm:w-36 bg-transparent text-xs text-white focus:outline-none"
             />
           </div>
 
-          {mediaType === "game" && <select aria-label="Game source" value={sourceFilter} onChange={e => setSourceFilter(e.target.value)} className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white">
-            <option value="">All sources</option><option value="steam">Steam</option><option value="epic">Epic Games</option><option value="standalone">Standalone</option><option value="manual">Manual</option>
-          </select>}
-          <select
+          {mediaType === "game" && (
+            <NexusSelect
+              label="Game Source"
+              value={sourceFilter}
+              onChange={setSourceFilter}
+              options={[
+                { value: "", label: "All sources" },
+                { value: "steam", label: "Steam" },
+                { value: "epic", label: "Epic Games" },
+                { value: "standalone", label: "Standalone" },
+                { value: "manual", label: "Manual" },
+              ]}
+            />
+          )}
+          <NexusSelect
+            label="Sort Games By"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none"
-          >
-            <option value="title">Sort: Title</option>
-            <option value="playtime">Sort: Playtime</option>
-            <option value="last_played">Sort: Last Played</option>
-            <option value="rating">Sort: Rating</option>
-            <option value="release_date">Sort: Release Date</option>
-            <option value="status">Sort: Status</option>
-          </select>
+            onChange={setSortBy}
+            options={[
+              { value: "title", label: "Sort: Title" },
+              { value: "playtime", label: "Sort: Playtime" },
+              { value: "last_played", label: "Sort: Last Played" },
+              { value: "rating", label: "Sort: Rating" },
+              { value: "release_date", label: "Sort: Release Date" },
+              { value: "status", label: "Sort: Status" },
+            ]}
+          />
 
           <button
             onClick={() => {
               setSelectMode((v) => !v);
               setSelectedIds([]);
             }}
-            className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs ${
-              selectMode ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-300" : "border-zinc-800 bg-zinc-900 text-zinc-400"
+            className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+              selectMode ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-300" : "border-white/10 bg-[#14141c] text-zinc-300 hover:border-white/20"
             }`}
             title="Select multiple items for bulk status updates"
           >
@@ -163,41 +176,42 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
           <button
             onClick={() => setArchivedOnly((v) => !v)}
-            className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs ${
-              archivedOnly ? "border-amber-500/40 bg-amber-500/15 text-amber-300" : "border-zinc-800 bg-zinc-900 text-zinc-400"
+            className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+              archivedOnly ? "border-amber-500/40 bg-amber-500/15 text-amber-300" : "border-white/10 bg-[#14141c] text-zinc-300 hover:border-white/20"
             }`}
             title="View and restore archived items"
           >
             <Archive className="h-3.5 w-3.5" /> Archived
           </button>
 
-          <div className="flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
-            <button onClick={() => setViewMode("grid")} className={`rounded p-1.5 ${viewMode === "grid" ? "bg-zinc-800 text-white" : "text-zinc-500"}`} title="Grid View">
+          <div className="flex min-h-[38px] items-center rounded-xl border border-white/10 bg-[#14141c] p-0.5">
+            <button onClick={() => setViewMode("grid")} className={`rounded-lg p-1.5 ${viewMode === "grid" ? "bg-white/10 text-white" : "text-zinc-500"}`} title="Grid View">
               <LayoutGrid className="h-3.5 w-3.5" />
             </button>
-            <button onClick={() => setViewMode("list")} className={`rounded p-1.5 ${viewMode === "list" ? "bg-zinc-800 text-white" : "text-zinc-500"}`} title="List View">
+            <button onClick={() => setViewMode("list")} className={`rounded-lg p-1.5 ${viewMode === "list" ? "bg-white/10 text-white" : "text-zinc-500"}`} title="List View">
               <List className="h-3.5 w-3.5" />
             </button>
-            <button onClick={() => setViewMode("compact")} className={`rounded p-1.5 ${viewMode === "compact" ? "bg-zinc-800 text-white" : "text-zinc-500"}`} title="Compact View">
+            <button onClick={() => setViewMode("compact")} className={`rounded-lg p-1.5 ${viewMode === "compact" ? "bg-white/10 text-white" : "text-zinc-500"}`} title="Compact View">
               <Rows3 className="h-3.5 w-3.5" />
             </button>
           </div>
 
           {viewMode === "grid" && (
-            <select
+            <NexusSelect
+              label="Card Size"
               value={cardSize}
-              onChange={(e) => setCardSize(e.target.value as any)}
-              className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 focus:outline-none"
-            >
-              <option value="small">Small Cards</option>
-              <option value="medium">Medium Cards</option>
-              <option value="large">Large Cards</option>
-            </select>
+              onChange={(v) => setCardSize(v as any)}
+              options={[
+                { value: "small", label: "Small Cards" },
+                { value: "medium", label: "Medium Cards" },
+                { value: "large", label: "Large Cards" },
+              ]}
+            />
           )}
 
           <button
             onClick={() => setShowAdd(true)}
-            className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+            className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-500"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Item
