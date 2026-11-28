@@ -88,3 +88,9 @@ Availability summaries add `is_enabled` and `last_success_at`. `GET /homelab/mon
 ## Android compatibility verification on 2026-11-29
 
 The running backend exposes every host/action/log/monitor route requested in Antigravity's handoff. `/health` retains `{ "status": "ok", "service": "nexus-backend", "version": "0.1.0" }`. Capacitor, Ionic, localhost HTTP/HTTPS and Tailscale HTTPS CORS preflights were verified. Android confirmation dialogs must additionally send `current_password`; `confirmed: true` alone returns 403. Backend branch preparation does not change Android's `androidScheme: "http"` or native implementation.
+
+## Web client and Android ownership — 2026-11-29
+
+Codex implements the web frontend as well as this backend; Antigravity owns Android. The web Home Server module consumes these endpoints under eleven `/homelab/:section` routes. Monitor summaries add nullable `host_id` for selected-server filtering. Existing service shortcuts remain available via `/system/servers/shortcuts`.
+
+The shared web API helper accepts optional `timeoutMs` as its third argument. Management requests use longer bounded timeouts to allow command completion and fresh state verification; action requests are never automatically retried. Caller abort signals remain effective. Preserve Android token persistence, typed HTTP errors, offline events and last-sync handling when reconciling this helper.

@@ -486,7 +486,7 @@ def monitors(user: User = Depends(get_current_user), db: Session = Depends(get_d
             func.lag(AvailabilitySample.status).over(order_by=AvailabilitySample.observed_at).label("previous")).where(*scope).subquery()
         outages = db.execute(select(transitions.c.at, transitions.c.status).where(transitions.c.status != "online",
             or_(transitions.c.previous == "online", transitions.c.previous.is_(None))).order_by(transitions.c.at.desc()).limit(100)).all()
-        result.append({"id": monitor.id, "name": monitor.name, "url": monitor.url, "kind": monitor.kind,
+        result.append({"id": monitor.id, "name": monitor.name, "url": monitor.url, "kind": monitor.kind, "host_id": monitor.host_id,
             "status": monitor.status, "last_checked_at": monitor.last_checked_at, "interval_seconds": monitor.interval_seconds,
             "is_enabled": monitor.is_enabled, "last_success_at": last_success,
             "availability_percent": round(100 * counts.get("online", 0) / total, 2) if total else None,

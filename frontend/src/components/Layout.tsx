@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Home,
@@ -32,6 +32,15 @@ import {
   SkipForward,
   Menu,
   X,
+  ChevronDown,
+  Container,
+  HardDrive,
+  Network,
+  Terminal,
+  FileText,
+  History,
+  FolderOpen,
+  SlidersHorizontal,
 } from "lucide-react";
 import { App as CapApp } from "@capacitor/app";
 import { CommandPalette } from "./CommandPalette";
@@ -49,6 +58,17 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const sidebar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (location.pathname.startsWith("/homelab/")) sidebar.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  }, [location.pathname]);
+  const [closedGroups, setClosedGroups] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem("nexus_closed_nav_groups") || "[]"); } catch { return []; }
+  });
+  function toggleGroup(title: string) {
+    setClosedGroups(old => { const next = old.includes(title) ? old.filter(x => x !== title) : [...old, title]; localStorage.setItem("nexus_closed_nav_groups", JSON.stringify(next)); return next; });
+  }
 
   useEffect(() => {
     if (!isNativeApp()) return;
@@ -159,10 +179,25 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
       ],
     },
     {
+      title: "Home Server",
+      items: [
+        { label: "Overview", to: "/homelab/overview", icon: Server },
+        { label: "Servers", to: "/homelab/servers", icon: Layers },
+        { label: "Docker Containers", to: "/homelab/containers", icon: Container },
+        { label: "Compose Stacks", to: "/homelab/compose", icon: FolderKanban },
+        { label: "System Services", to: "/homelab/services", icon: SlidersHorizontal },
+        { label: "Storage", to: "/homelab/storage", icon: HardDrive },
+        { label: "Network", to: "/homelab/network", icon: Network },
+        { label: "SMB Shares", to: "/homelab/smb", icon: FolderOpen },
+        { label: "SSH Connections", to: "/homelab/ssh", icon: Terminal },
+        { label: "Logs", to: "/homelab/logs", icon: FileText },
+        { label: "Monitoring History", to: "/homelab/history", icon: History },
+      ],
+    },
+    {
       title: "System",
       items: [
         { label: "Integrations", to: "/system/integrations", icon: Plug },
-        { label: "Server Management", to: "/system/servers", icon: Server },
         { label: "Import / Export", to: "/system/import-export", icon: Download },
         { label: "Settings", to: "/system/settings", icon: Settings },
       ],
@@ -195,15 +230,15 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+        <nav ref={sidebar} className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
           {navGroups.map((group) => (
             <div key={group.title}>
               {!collapsed && (
-                <div className="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                  {group.title}
-                </div>
+                <button type="button" onClick={() => toggleGroup(group.title)} aria-expanded={!closedGroups.includes(group.title)} className={`mb-1 flex w-full items-center justify-between px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider hover:text-zinc-300 ${group.items.some(x => location.pathname === x.to) ? "text-indigo-400" : "text-zinc-500"}`}>
+                  {group.title}<ChevronDown className={`h-3 w-3 transition-transform ${closedGroups.includes(group.title) ? "-rotate-90" : ""}`} />
+                </button>
               )}
-              <div className="space-y-0.5">
+              <div className={`space-y-0.5 ${!collapsed && closedGroups.includes(group.title) ? "hidden" : ""}`}>
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   return (
@@ -308,6 +343,7 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
             <span className="font-semibold text-white">{appName} Navigation</span>
             <button
               type="button"
+              aria-label="Close navigation"
               onClick={() => setMobileMenuOpen(false)}
               className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
             >

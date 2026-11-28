@@ -29,6 +29,7 @@ import { ServerSetupPage } from "./pages/ServerSetupPage";
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 15000 } },
 });
+const HomelabPage = React.lazy(() => import("./features/homelab/HomelabPage").then(module => ({ default: module.HomelabPage })));
 
 const DynamicReadLibraryRoute: React.FC<{ defaultType: string }> = ({ defaultType }) => {
   const { libId } = useParams<{ libId: string }>();
@@ -105,7 +106,10 @@ const AuthenticatedApp: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
 
         {/* System */}
         <Route path="/system/integrations" element={<IntegrationsPage />} />
-        <Route path="/system/servers" element={<ServerManagementPage />} />
+        <Route path="/homelab/:section" element={<React.Suspense fallback={<div role="status" className="p-6 text-sm text-zinc-400">Loading Home Server…</div>}><HomelabPage /></React.Suspense>} />
+        <Route path="/homelab" element={<Navigate to="/homelab/overview" replace />} />
+        <Route path="/system/servers" element={<Navigate to="/homelab/overview" replace />} />
+        <Route path="/system/servers/shortcuts" element={<ServerManagementPage />} />
         <Route path="/system/import-export" element={<ImportExportPage />} />
         <Route path="/system/settings" element={<SettingsPage onPrefsUpdated={() => refetch()} />} />
 
