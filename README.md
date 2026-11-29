@@ -19,7 +19,7 @@ Nexus brings Steam and Epic Games, Jellyfin, Komga, and home-server monitoring i
 | Home server | Eleven views covering host telemetry, Docker, Compose, system services, storage, network, SMB, SSH, logs, and availability history |
 | Personal library | Metadata overrides, uploaded artwork, collections, ratings, reviews, and JSON/CSV exports |
 
-Your edits and uploaded artwork are preserved during provider synchronization. Monitoring is read-only by default; management requires explicit enablement, confirmation, and fresh password verification. Statistics distinguish recorded activity from imported lifetime totals.
+Your edits and uploaded artwork are preserved during provider synchronization. Monitoring is read-only by default; management requires explicit enablement, confirmation, and an authenticated owner session. Statistics distinguish recorded activity from imported lifetime totals.
 
 ## Screenshots
 

@@ -63,16 +63,15 @@ export function SettingsDialog({ host, close, saved }: { host: Host; close: () =
   const [alerts, setAlerts] = useState(Boolean(config.alerts_enabled));
   const [temp, setTemp] = useState(config.temperature_limit_c ?? 80);
   const [free, setFree] = useState(config.storage_free_percent ?? 5);
-  const [password, setPassword] = useState("");
   const [error, setError] = useState<any>();
   const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(null);
     try {
-      await request(`/hosts/${host.id}`, { ...settings, current_password: password, config_json: { intervals: poll, features, retention_days: retention, allowed_services: services.split(/[\n,]/).map((x: string) => x.trim()).filter(Boolean), alerts_enabled: alerts, temperature_limit_c: temp, storage_free_percent: free } }, "PATCH");
+      await request(`/hosts/${host.id}`, { ...settings, config_json: { intervals: poll, features, retention_days: retention, allowed_services: services.split(/[\n,]/).map((x: string) => x.trim()).filter(Boolean), alerts_enabled: alerts, temperature_limit_c: temp, storage_free_percent: free } }, "PATCH");
       saved(); close();
     } catch (e) { setError(e); }
-    finally { setPassword(""); setBusy(false); }
+    finally { setBusy(false); }
   }
   return <Modal title={`${host.name} · Monitoring & access`} onClose={close} busy={busy} wide><form onSubmit={submit} className="hl-form">
     {error && <ErrorNote error={error} />}
@@ -87,14 +86,12 @@ export function SettingsDialog({ host, close, saved }: { host: Host; close: () =
     </div></div>
     <div className="hl-separator" /><label className="hl-check"><input type="checkbox" checked={alerts} onChange={e => setAlerts(e.target.checked)} />Show local alerts for reachability, unhealthy containers, temperature and free space</label>
     <div className="hl-form-row"><Field label="Temperature threshold (°C)"><input type="number" className="hl-input" min={30} max={120} value={temp} onChange={e => setTemp(Number(e.target.value))} required /></Field><Field label="Low storage threshold (% free)"><input type="number" className="hl-input" min={1} max={50} value={free} onChange={e => setFree(Number(e.target.value))} required /></Field></div>
-    <Field label="Confirm your Nexus password" help="Required to change monitoring configuration or administration access."><input className="hl-input" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required /></Field>
     <div className="hl-modal-actions"><button type="button" className="hl-button" disabled={busy} onClick={close}>Cancel</button><button className="hl-button hl-primary" disabled={busy}>{busy ? "Saving…" : "Save settings"}</button></div>
   </form></Modal>;
 }
 
 export interface PendingAction { kind: "container" | "compose" | "service"; target: string; name: string; action: string; members?: string[] }
 export function ActionDialog({ host, action, close, changed, verified }: { host: Host; action: PendingAction; close: () => void; changed: () => void; verified: () => void }) {
-  const [password, setPassword] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState("");
@@ -104,22 +101,21 @@ export function ActionDialog({ host, action, close, changed, verified }: { host:
     const body = { kind: action.kind, target: action.target, action: action.action };
     try {
       setPhase("Checking authorization…");
-      const approval = await request(`/hosts/${host.id}/actions/approve`, { ...body, confirmed, current_password: password });
-      setPassword(""); setPhase("Executing and verifying observed state…");
+      const approval = await request(`/hosts/${host.id}/actions/approve`, { ...body, confirmed });
+      setPhase("Executing and verifying observed state…");
       const result = await request(`/hosts/${host.id}/actions/execute`, { ...body, approval: approval.approval }, "POST", Math.max(120000, (action.members?.length || 1) * 55000 + 65000));
       if (!result.verified) throw new Error("The operation was attempted, but the resulting state was not verified. Review the audit log and refresh the server.");
       verified();
       close();
     } catch (e) { setError(e); }
-    finally { setPassword(""); setBusy(false); setPhase(""); changed(); }
+    finally { setBusy(false); setPhase(""); changed(); }
   }
   return <Modal title={`Confirm ${action.action}`} onClose={close} busy={busy}><form onSubmit={submit} className="hl-form">
     {error && <ErrorNote error={error} />}
     <div className="hl-notice"><strong className="text-white capitalize">{action.action} {action.name}</strong><div>Server: {host.name} · {host.hostname}</div>{action.members && <div className="mt-2">Affects {action.members.length} existing containers: {action.members.join(", ")}</div>}</div>
     <label className="hl-check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} required disabled={busy} />I confirm this operation on this server.</label>
-    <Field label="Your Nexus account password"><input className="hl-input" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required disabled={busy} /></Field>
     <p className="text-xs text-zinc-500">The backend will check the resulting state and record the outcome in the audit log.</p>
-    <div className="hl-modal-actions"><button type="button" className="hl-button" onClick={close} disabled={busy}>Cancel</button><button className="hl-button hl-danger" disabled={busy || !confirmed || !password}>{busy ? phase : `Confirm ${action.action}`}</button></div>
+    <div className="hl-modal-actions"><button type="button" className="hl-button" onClick={close} disabled={busy}>Cancel</button><button className="hl-button hl-danger" disabled={busy || !confirmed}>{busy ? phase : `Confirm ${action.action}`}</button></div>
   </form></Modal>;
 }
 

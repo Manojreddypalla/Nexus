@@ -156,7 +156,8 @@ def test_homelab_secrets_permissions_and_settings(client, test_db):
     host_id = saved.json()["id"]
     assert saved.json()["management_enabled"] is False
     assert saved.json()["terminal_enabled"] is False
-    assert client.patch(f"/api/v1/homelab/hosts/{host_id}", headers=headers, json={"management_enabled": True}).status_code == 403
+    assert client.patch(f"/api/v1/homelab/hosts/{host_id}", json={"management_enabled": True}).status_code == 401
+    assert client.patch(f"/api/v1/homelab/hosts/{host_id}", headers=headers, json={"management_enabled": True}).status_code == 200
     assert client.patch(f"/api/v1/homelab/hosts/{host_id}", headers=headers, json={"config_json": {"intervals": {"docker": 1}}, "current_password": "securepassword123"}).status_code == 422
     for config in ({"intervals": []}, {"allowed_services": [123]}, {"alerts_enabled": "yes"}):
         assert client.patch(f"/api/v1/homelab/hosts/{host_id}", headers=headers, json={"config_json": config, "current_password": "securepassword123"}).status_code == 422
@@ -188,8 +189,9 @@ def test_management_confirmation_replay_and_observed_state(client, test_db, monk
         host.management_enabled = True
         host.snapshot_json = {"docker": {"containers": [{"id": container, "name": "fixture", "state": "running"}]}}
         db.commit()
-    body = {"kind": "container", "target": container, "action": "stop", "current_password": "securepassword123", "confirmed": False}
-    assert client.post(f"/api/v1/homelab/hosts/{host_id}/containers/{container}/action", headers=headers, json={"action": "stop", "confirmed": True}).status_code == 403
+    body = {"kind": "container", "target": container, "action": "stop", "confirmed": False}
+    assert client.post(f"/api/v1/homelab/hosts/{host_id}/actions/approve", json={**body, "confirmed": True}).status_code == 401
+    assert client.post(f"/api/v1/homelab/hosts/{host_id}/containers/{container}/action", headers=headers, json={"action": "stop"}).status_code == 400
     assert client.post(f"/api/v1/homelab/hosts/{host_id}/actions/approve", headers=headers, json=body).status_code == 400
     body["confirmed"] = True
     ticket = client.post(f"/api/v1/homelab/hosts/{host_id}/actions/approve", headers=headers, json=body).json()["approval"]
@@ -216,7 +218,7 @@ def test_management_confirmation_replay_and_observed_state(client, test_db, monk
     monkeypatch.setattr(homelab, "refresh_host", stale_refresh)
     # A cached expected state is not proof that a new operation succeeded.
     stale = client.post(f"/api/v1/homelab/hosts/{host_id}/containers/{container}/action", headers=headers,
-                        json={"action": "stop", "confirmed": True, "current_password": "securepassword123"})
+                        json={"action": "stop", "confirmed": True})
     assert stale.status_code == 502
 
 
@@ -227,6 +229,75 @@ def test_pinned_key_rejects_unknown_server():
     with pytest.raises(SSHFailure) as error:
         PinnedKey("SHA256:" + "a" * 43).missing_host_key(None, "server", Key())
     assert error.value.status == "host_key_mismatch"
+
+
+def test_terminal_uses_owner_session_without_repeated_password(client, test_db, monkeypatch):
+    from types import SimpleNamespace
+    from starlette.websockets import WebSocketDisconnect
+    from app.api import homelab
+    from app.core.security import create_access_token
+
+    headers = _register_and_auth(client, "terminal_owner")
+    host_id = make_host(client, headers).json()["id"]
+    factory, _, _ = test_db
+    monkeypatch.setattr(homelab, "SessionLocal", factory)
+    calls = []
+
+    class Channel:
+        closed = False
+
+        def recv_ready(self):
+            return True
+
+        def recv(self, count):
+            self.closed = True
+            return b"session connected"
+
+        def close(self):
+            self.closed = True
+
+    def connect(host, secret):
+        calls.append(host.id)
+        return SimpleNamespace(invoke_shell=lambda **kwargs: Channel()), None
+
+    monkeypatch.setattr(homelab.ssh_manager, "connect", connect)
+    with factory() as db:
+        host = db.get(ManagedHost, host_id)
+        host.terminal_enabled = True
+        other = User(username="other_owner", password_hash="unused", is_active=True)
+        db.add(other)
+        db.commit()
+        other_token = create_access_token(other.id)
+
+    path = f"/api/v1/homelab/hosts/{host_id}/terminal"
+    for token in ("invalid", other_token):
+        with client.websocket_connect(path) as socket:
+            socket.send_json({"token": token})
+            with pytest.raises(WebSocketDisconnect) as rejected:
+                socket.receive_text()
+            assert rejected.value.code == 1008
+    other_headers = {"Authorization": f"Bearer {other_token}"}
+    assert client.patch(f"/api/v1/homelab/hosts/{host_id}", headers=other_headers,
+                        json={"management_enabled": True}).status_code == 404
+    assert client.post(f"/api/v1/homelab/hosts/{host_id}/actions/approve", headers=other_headers,
+                       json={"kind": "container", "target": "a" * 64, "action": "stop", "confirmed": True}).status_code == 404
+    assert calls == []
+    with client.websocket_connect(path) as socket:
+        socket.send_json({"token": headers["Authorization"].split()[1]})
+        assert socket.receive_text() == "session connected"
+    assert calls == [host_id]
+    with factory() as db:
+        audit = db.query(ManagementAudit).filter_by(action="terminal:open").one()
+        assert audit.result_json == {"session_authenticated": True}
+        host = db.get(ManagedHost, host_id)
+        host.terminal_enabled = False
+        db.commit()
+    with client.websocket_connect(path) as socket:
+        socket.send_json({"token": headers["Authorization"].split()[1]})
+        with pytest.raises(WebSocketDisconnect) as rejected:
+            socket.receive_text()
+        assert rejected.value.code == 1008
+    assert calls == [host_id]
 
 
 def test_ssh_live_streams_are_bounded_and_released():

@@ -42,17 +42,20 @@ Defaults in seconds: hardware/docker/network 30, system services/SMB 60, storage
 
 ## Confirmed management actions
 
-All action requests are authenticated, host-scoped and disabled until management is explicitly enabled. Before disruption, show the exact host, resource and action and require confirmation plus a fresh Nexus password.
+All action requests are authenticated, host-scoped and disabled until management is explicitly enabled. Before disruption, show the exact host, resource and action and require confirmation using the signed-in owner session. No repeated Nexus password is required.
 
-1. `POST /homelab/hosts/{id}/actions/approve`, body `{ "kind": "container|compose|service", "target": "discovered ID/project/service", "action": "start|stop|restart|pause|unpause", "confirmed": true, "current_password": "Nexus password" }`. Returns one-use approval, expiry (90s), and operation_count. Service actions require allowed_services; critical SSH/Docker/Tailscale/network services are protected. Compose start/stop/restart controls existing project containers, without parsing or executing Compose YAML.
+1. `POST /homelab/hosts/{id}/actions/approve`, body `{ "kind": "container|compose|service", "target": "discovered ID/project/service", "action": "start|stop|restart|pause|unpause", "confirmed": true }`. Returns one-use approval, expiry (90s), and operation_count. Service actions require allowed_services; critical SSH/Docker/Tailscale/network services are protected. Compose start/stop/restart controls existing project containers, without parsing or executing Compose YAML.
 2. `POST /homelab/hosts/{id}/actions/execute`, same kind/target/action plus approval. Approval is tied to the exact command set and cannot be replayed. Response includes `verified`, command exit codes and observed resulting state. Only show success when verified is true.
 3. `GET /homelab/hosts/{id}/audit`: recent management results. No destructive delete/prune/volume-removal APIs exist.
 
 `GET /homelab/hosts/{id}/logs?kind=container|service&target=...` returns bounded text and exit_code. `/logs/stream` with the same query is authenticated SSE, maximum 120 seconds; reconnect deliberately. Permissions denied must be shown as unavailable, not empty logs.
 
-Optional terminal: WebSocket `/api/v1/homelab/hosts/{id}/terminal`. First JSON frame `{ "token": "Nexus bearer token", "password": "fresh Nexus password" }`. The server must be explicitly configured and terminal-enabled. Subsequent text frames carry input; server text frames carry output. Five-minute input idle timeout. Never send tokens/passwords in the URL. Terminal access is audited separately and does not expand ordinary management commands.
+Optional terminal: WebSocket `/api/v1/homelab/hosts/{id}/terminal`. First JSON frame `{ "token": "Nexus bearer token" }`. The server must be explicitly configured and terminal-enabled. Subsequent text frames carry input; server text frames carry output. Five-minute input idle timeout. Never send tokens/passwords in the URL. Terminal access is audited separately and does not expand ordinary management commands.
 
 ## Availability monitoring
+
+Pausing a monitor only suspends scheduled availability checks. It does not stop, pause, disable or block the application. Use container or system-service actions for lifecycle control. The UI labels this state "Monitoring paused" and retains the last observation timestamp.
+
 
 `GET /homelab/monitors` returns configured checks, status, last_checked_at, latency_ms, nullable availability_percent and observed outage transitions. Availability is the percentage of actual observations, not a claim about unobserved time.
 `POST /homelab/monitors` body `{ "name": "...", "url": "http(s)://host:port or tcp://host:port or ssh://host:port", "kind": "http|tcp|ssh", "interval_seconds": 60, "host_id": null }`. TCP/SSH port checks measure reachability, not authentication or full application health. Embedded URL credentials are rejected.
@@ -69,13 +72,13 @@ Integration gate: backend tests, frontend build, Docker build and Android branch
 - `GET /homelab/hosts` also includes the proposed flattened `snapshot` projection (`ram_used_bytes`, `ram_total_bytes`, CPU, uptime, disks, containers, compose_stacks, services, smb_shares). Rich per-category data remains in `GET /snapshot`.
 - `POST /homelab/hosts/{id}/refresh` is an alias for `/discover`.
 - `POST /homelab/monitors/{id}/check` performs a real check; PATCH on the same resource updates is_enabled and interval_seconds.
-- Logs include both text and lines. Use the generic authenticated `/logs?kind=...&target=...` route. Container-specific compatibility action paths are documented below and retain the same reauthentication/approval checks.
+- Logs include both text and lines. Use the generic authenticated `/logs?kind=...&target=...` route. Container-specific compatibility action paths are documented below and retain the same owner-session/approval checks.
 - There is no demo-login endpoint in this production-oriented backend. Watch routes are `/watch/all-media`, `/watch/continue-watching`, `/watch/next-up`, `/watch/now-watching`, `/watch/recently-watched`, `/watch/recently-added`; Calendar is `/calendar`. See backend OpenAPI for the authoritative existing route list.
 
 
 ## Latest additive compatibility routes
 
-The Android draft's `/hosts/{id}/containers/{container_id}/action` and `/hosts/{id}/services/{unit}/action` are now implemented as wrappers around the same one-use approval engine. Request body must include `action`, `confirmed: true`, and a fresh `current_password` (Nexus password). Missing reauthentication returns 403. A 200 response guarantees `ok: true` and `verified: true`; failures to observe the expected state return 502. `/hosts/{id}/containers/{container_id}/logs?tail=100` is also available and returns both `lines` and `text`.
+The Android draft's `/hosts/{id}/containers/{container_id}/action` and `/hosts/{id}/services/{unit}/action` are now implemented as wrappers around the same one-use approval engine. Request body must include `action` and `confirmed: true`. The signed-in owner session authorizes the request; no repeated password is required. Missing authentication returns 401. Optional `current_password` is accepted for older clients and ignored. A 200 response guarantees `ok: true` and `verified: true`; failures to observe the expected state return 502. `/hosts/{id}/containers/{container_id}/logs?tail=100` is also available and returns both `lines` and `text`.
 
 The flattened `snapshot.services` compatibility list uses `unit` and boolean `active`, plus `active_state` for the full systemd state. The rich snapshot retains the original state strings. Host snapshots retain per-category timestamps. Do not convert null CPU/temperature or unknown connection states into zero/offline in Android.
 
@@ -89,7 +92,7 @@ Availability summaries add `is_enabled` and `last_success_at`. `GET /homelab/mon
 
 ## Android compatibility verification on 2026-11-29
 
-The running backend exposes every host/action/log/monitor route required by the Android client. `/health` retains `{ "status": "ok", "service": "nexus-backend", "version": "0.1.0" }`. Capacitor, Ionic, localhost HTTP/HTTPS and Tailscale HTTPS CORS preflights were verified. Android confirmation dialogs must additionally send `current_password`; `confirmed: true` alone returns 403. Backend branch preparation does not change Android's `androidScheme: "http"` or native implementation.
+The running backend exposes every host/action/log/monitor route required by the Android client. `/health` retains `{ "status": "ok", "service": "nexus-backend", "version": "0.1.0" }`. Capacitor, Ionic, localhost HTTP/HTTPS and Tailscale HTTPS CORS preflights were verified. Android confirmation dialogs send `confirmed: true` with the authenticated owner session; no additional `current_password` is required. Backend branch preparation does not change Android's `androidScheme: "http"` or native implementation.
 
 ## Web and Android client compatibility — 2026-11-29
 
@@ -115,7 +118,7 @@ The configured, fingerprint-pinned SSH connection must be enabled for management
 
 1. `GET /homelab/hosts/{id}/smb/options`: mounted drives, Samba account names, share metadata and a configuration hash.
 2. `POST /homelab/hosts/{id}/smb/preview`: `{ "name": "Media", "path": "/media/drive/folder", "username": "samba-user", "read_only": true }`. Validates the directory, account and filesystem access; returns normalized `share` plus `configuration_hash`.
-3. `POST /homelab/hosts/{id}/smb/approve`: the share plus preview `configuration_hash`, `confirmed: true`, and fresh `current_password` (Nexus password). Returns a one-use approval expiring in 90 seconds. A changed configuration requires another review.
+3. `POST /homelab/hosts/{id}/smb/approve`: the share plus preview `configuration_hash` and `confirmed: true`, using the signed-in owner session. Returns a one-use approval expiring in 90 seconds. A changed configuration requires another review.
 4. `POST /homelab/hosts/{id}/smb/execute`: the same share/hash plus `approval`. Validates candidate configuration with `testparm`, backs up existing files under `/var/backups/nexus-samba`, writes Nexus-managed share definitions, reloads Samba, and verifies new discovery. Existing names cannot be replaced. Application failures restore previous files; results are audited.
 
 Responses distinguish `configuration_verified` from `client_access_verified`: successful configuration does not assert that another device authenticated. The selected Samba account's directory access is checked; filesystem permissions remain intact.

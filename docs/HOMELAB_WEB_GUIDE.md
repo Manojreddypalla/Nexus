@@ -44,9 +44,13 @@ Credentials are encrypted on the backend, excluded from responses and never save
 - Traffic rates need two actual counter observations. Virtual interfaces can duplicate traffic; the Network table exposes individual interfaces.
 - Availability percentages describe retained observations, not unobserved time. TCP/SSH checks measure reachability; HTTP 401/403 can indicate an available authenticated application.
 
+## Availability checks and stopping applications
+
+**Pause checks** suspends scheduled health checks only. **Monitoring paused** does not mean an application is stopped or blocked; its last result and timestamp remain visible. Use **Container controls** → select the application → **Stop**, or use System Services for a systemd application. A previously loaded browser page can remain visible after shutdown; a fresh request is needed to check reachability.
+
 ## Monitoring settings
 
-Open the selected server’s gear button. Saving configuration or administrative access requires a fresh **Nexus account password**.
+Open the selected server’s gear button. The signed-in owner can save monitoring and administrative settings without entering the Nexus password again.
 
 | Category | Default/minimum collection interval |
 | --- | --- |
@@ -67,18 +71,18 @@ Replace previously shared weak SSH credentials or configure a dedicated key befo
 1. Enable management explicitly in server settings.
 2. For systemd, add the exact unit name to the allowlist and provision narrow permissions separately.
 3. Select an action and review the host/resource. Compose confirmation lists the affected existing containers.
-4. Confirm and enter a fresh **Nexus password**, not the SSH password.
+4. Confirm the selected operation. Your signed-in account authorizes it; no repeated password is required.
 5. The backend creates a one-use approval, executes fixed commands and observes the resulting state.
 
-Success requires verified resulting state. Denied/unverified outcomes remain visible and are audited. Passwords clear after attempts. Requests have bounded, longer timeouts and are never automatically retried. If connectivity fails, inspect audit/state before retrying: a timeout does not prove the command did not run.
+Success requires verified resulting state. Denied/unverified outcomes remain visible and are audited. Requests have bounded, longer timeouts and are never automatically retried. If connectivity fails, inspect audit/state before retrying: a timeout does not prove the command did not run.
 
-Critical connectivity system services are protected. Compose operations control existing member containers rather than arbitrary YAML. There are no delete/prune/volume-removal, filesystem-permission or Samba-configuration controls. No live disruptive operation was used during verification.
+Critical connectivity system services are protected. Compose operations control existing member containers rather than arbitrary YAML. There are no delete/prune/volume-removal or filesystem-permission controls. SMB Shares supports adding a drive/folder share after preview and confirmation, with configuration backup, validation and reload.
 
 ## Logs and optional terminal
 
 Logs load the last 200 lines or stream through authenticated fetch. Streams stop after two minutes; reconnect deliberately. The browser retains at most 64,000 characters. Nonzero exit codes and permission failures remain visible. Tokens use headers, never query strings.
 
-The terminal is separately disabled by default and requires fresh Nexus-password authentication. It uses only configured hosts, authenticates in the first WebSocket frame and enforces a five-minute input-idle timeout. The web UI is line-oriented with disconnect/Ctrl+C, not a full terminal emulator. Full-screen applications may require a local SSH client. Live administrative terminal use has not been verified on the real host.
+The terminal is separately disabled by default and uses your signed-in owner session without asking for the Nexus password again. It uses only configured hosts, authenticates in the first WebSocket frame and enforces a five-minute input-idle timeout. The web UI is line-oriented with disconnect/Ctrl+C, not a full terminal emulator. Full-screen applications may require a local SSH client. Live terminal output was verified on the HP T630; full-screen terminal programs were not tested.
 
 ## Verification environment
 
@@ -94,7 +98,7 @@ After a web production build, run `python tests/homelab_browser_server.py --port
 | Host-key mismatch | Investigate and verify the new key out of band; do not bypass validation |
 | Credentials unavailable | Restore the matching NEXUS_CREDENTIAL_KEY for this database |
 | One category unavailable | Check its toggle, host tools and the SSH account’s read permissions |
-| Management denied / 403 | Check enablement, allowlist, protected units and the fresh Nexus password |
+| Management denied / 403 | Check your signed-in session, host ownership, management enablement, allowlist and protected units |
 | Attempt unverified / 502 | Inspect audit and a fresh snapshot before retrying |
 | Empty/denied logs | Inspect exit code/permissions; empty text is not proof of successful access |
 | Proxy breaks live logs/terminal | Use the shipped unbuffered SSE/WebSocket configuration and correct private URL |

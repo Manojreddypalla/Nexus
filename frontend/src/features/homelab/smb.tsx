@@ -11,7 +11,6 @@ export function SMBShareManager({ host }: { host: Host }) {
   const [open, setOpen] = useState(false);
   const [spec, setSpec] = useState<Share>({ name: "", path: "", username: "", read_only: true });
   const [plan, setPlan] = useState<Plan | null>(null);
-  const [password, setPassword] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<any>();
@@ -23,7 +22,7 @@ export function SMBShareManager({ host }: { host: Host }) {
     enabled: open && host.management_enabled,
     retry: false,
   });
-  function close() { if (!busy) { setOpen(false); setPlan(null); setPassword(""); setError(null); setConfirmed(false); } }
+  function close() { if (!busy) { setOpen(false); setPlan(null); setError(null); setConfirmed(false); } }
   async function preview(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError(null);
     try {
@@ -36,15 +35,14 @@ export function SMBShareManager({ host }: { host: Host }) {
     setBusy(true); setError(null);
     try {
       const body = { ...plan.share, configuration_hash: plan.configuration_hash };
-      const ticket = await request<{ approval: string }>(`/hosts/${host.id}/smb/approve`, { ...body, confirmed, current_password: password }, "POST", 60000);
-      setPassword("");
+      const ticket = await request<{ approval: string }>(`/hosts/${host.id}/smb/approve`, { ...body, confirmed }, "POST", 60000);
       await request(`/hosts/${host.id}/smb/execute`, { ...body, approval: ticket.approval }, "POST", 120000);
       setSaved(plan.share); setOpen(false); setPlan(null); setConfirmed(false);
       void client.invalidateQueries({ queryKey: ["homelab-snapshot"] });
       void client.invalidateQueries({ queryKey: ["homelab-audit"] });
       void client.invalidateQueries({ queryKey: ["homelab-smb-options", host.id] });
     } catch (error) { setError(error); }
-    finally { setBusy(false); setPassword(""); }
+    finally { setBusy(false); }
   }
   return <>
     <Panel title="Share storage with other devices"><div className="hl-pad space-y-3">
@@ -66,9 +64,8 @@ export function SMBShareManager({ host }: { host: Host }) {
       </form> : <form onSubmit={create} className="hl-form">
         <div className="hl-notice"><strong>{plan.share.name}</strong><div>Server: {host.name}</div><div className="break-all">Directory: {plan.share.path}</div><div>Samba account: {plan.share.username}</div><div>{plan.share.read_only ? "Read-only" : "Read/write"} · authenticated access</div></div>
         <label className="hl-check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} required disabled={busy} />I confirm this directory and its access permissions.</label>
-        <Field label="Your Nexus account password"><input className="hl-input" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required disabled={busy} /></Field>
         <p className="text-xs text-zinc-500">Existing shares are preserved. The server validates and backs up its Samba configuration before applying this share.</p>
-        <div className="hl-modal-actions"><button type="button" className="hl-button" onClick={() => { setPlan(null); setPassword(""); setConfirmed(false); }} disabled={busy}>Edit</button><button className="hl-button hl-primary" disabled={busy || !confirmed || !password}>{busy ? "Saving and verifying…" : "Create share"}</button></div>
+        <div className="hl-modal-actions"><button type="button" className="hl-button" onClick={() => { setPlan(null); setConfirmed(false); }} disabled={busy}>Edit</button><button className="hl-button hl-primary" disabled={busy || !confirmed}>{busy ? "Saving and verifying…" : "Create share"}</button></div>
       </form>}
     </Modal>}
   </>;

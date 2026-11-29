@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import SessionLocal, get_db
-from app.core.security import decode_access_token, decrypt_secret, encrypt_secret, sanitize_log_message, validate_service_url, verify_password
+from app.core.security import decode_access_token, decrypt_secret, encrypt_secret, sanitize_log_message, validate_service_url
 from app.models.core import User
 from app.models.homelab import AvailabilityMonitor, AvailabilitySample, HostSample, ManagedHost, ManagementApproval, ManagementAudit
 from app.services.homelab_service import INTERVALS, check_monitor, credentials, refresh_host
@@ -56,7 +56,7 @@ class Action(BaseModel):
 
 
 class ApproveAction(Action):
-    current_password: SecretStr
+    current_password: Optional[SecretStr] = None  # Accepted for older clients.
     confirmed: bool
 
 
@@ -83,7 +83,7 @@ class SambaShare(BaseModel):
 class ApproveSambaShare(SambaShare):
     configuration_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
     confirmed: bool
-    current_password: SecretStr
+    current_password: Optional[SecretStr] = None  # Accepted for older clients.
 
 
 class ExecuteSambaShare(SambaShare):
@@ -110,11 +110,6 @@ def public_host(host):
         "compose_stacks": data.get("docker", {}).get("compose", []), "services": [{**x, "unit": x["name"], "active_state": x["active"], "active": x["active"] == "active"} for x in data.get("services", {}).get("services", [])],
         "smb_shares": data.get("smb", {}).get("shares", []), "timestamps": data.get("timestamps", {})}
     return result
-
-
-def reauthenticate(user, password):
-    if not password or not verify_password(password.get_secret_value(), user.password_hash):
-        raise HTTPException(status_code=403, detail="Confirm your Nexus account password")
 
 
 async def background_refresh(host_id):
@@ -168,8 +163,6 @@ def update_connection(host_id: str, payload: SaveHost, user: User = Depends(get_
 @router.patch("/hosts/{host_id}")
 def settings(host_id: str, payload: HostSettings, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     host = owned_host(db, user, host_id)
-    if payload.management_enabled is not None or payload.terminal_enabled is not None or payload.config_json is not None:
-        reauthenticate(user, payload.current_password)
     if payload.config_json is not None:
         config = payload.config_json
         if set(config) - {"intervals", "features", "retention_days", "allowed_services", "alerts_enabled", "temperature_limit_c", "storage_free_percent"}:
@@ -262,7 +255,6 @@ def action_hash(action, commands):
 @router.post("/hosts/{host_id}/actions/approve")
 def approve(host_id: str, payload: ApproveAction, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     host = owned_host(db, user, host_id)
-    reauthenticate(user, payload.current_password)
     if not payload.confirmed:
         raise HTTPException(status_code=400, detail="Confirm this specific disruptive operation")
     commands = action_commands(host, payload)
@@ -384,7 +376,7 @@ async def stream_logs(host_id: str, kind: str, target: str, user: User = Depends
 @router.websocket("/hosts/{host_id}/terminal")
 async def terminal(websocket: WebSocket, host_id: str):
     # Tokens are sent in the first frame, never the URL/access log. Terminal access
-    # is separate from fixed management actions and requires fresh reauthentication.
+    # uses the signed-in account and the server's explicit terminal setting.
     await websocket.accept()
     channel = None
     release = None
@@ -397,14 +389,11 @@ async def terminal(websocket: WebSocket, host_id: str):
             if not user or not user.is_active or not host or host.user_id != user.id or not host.is_enabled or not host.terminal_enabled:
                 await websocket.close(code=1008)
                 return
-            if not verify_password(auth.get("password", ""), user.password_hash):
-                await websocket.close(code=1008)
-                return
             secret = credentials(host)
             release = ssh_manager.reserve_stream(host.id)
             client, _ = await asyncio.to_thread(ssh_manager.connect, host, secret)
             channel = await asyncio.to_thread(client.invoke_shell, term="xterm", width=100, height=30)
-            db.add(ManagementAudit(host_id=host.id, user_id=user.id, action="terminal:open", target=host.hostname, result_json={"reauthenticated": True}))
+            db.add(ManagementAudit(host_id=host.id, user_id=user.id, action="terminal:open", target=host.hostname, result_json={"session_authenticated": True}))
             db.commit()
         import time
         last_input = time.monotonic()
@@ -481,7 +470,6 @@ async def preview_samba_share(host_id: str, payload: SambaShare, user: User = De
 @router.post("/hosts/{host_id}/smb/approve")
 async def approve_samba_share(host_id: str, payload: ApproveSambaShare, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     host = samba_host(db, user, host_id)
-    reauthenticate(user, payload.current_password)
     if not payload.confirmed:
         raise HTTPException(status_code=400, detail="Confirm this storage share and its permissions")
     try:
@@ -533,7 +521,6 @@ class CompatibleAction(BaseModel):
 
 
 async def compatible_action(host_id, kind, target, payload, user, db):
-    reauthenticate(user, payload.current_password)
     request = ApproveAction(kind=kind, target=target, action=payload.action, confirmed=payload.confirmed, current_password=payload.current_password)
     ticket = approve(host_id, request, user, db)
     result = await execute(host_id, ExecuteAction(kind=kind, target=target, action=payload.action, approval=ticket["approval"]), user, db)

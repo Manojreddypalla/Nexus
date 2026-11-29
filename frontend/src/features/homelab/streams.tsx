@@ -60,7 +60,6 @@ export function LogsView({ host, data, initial }: { host: Host; data: Data; init
 }
 
 export function TerminalView({ host }: { host: Host }) {
-  const [password, setPassword] = useState("");
   const [command, setCommand] = useState("");
   const [output, setOutput] = useState("");
   const [state, setState] = useState("disconnected");
@@ -74,16 +73,16 @@ export function TerminalView({ host }: { host: Host }) {
     const endpoint = new URL(`/api/v1/homelab/hosts/${host.id}/terminal`, getServerUrlSync() || window.location.origin);
     endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(endpoint); socket.current = ws;
-    ws.onopen = () => { ws.send(JSON.stringify({ token: getToken(), password })); setPassword(""); };
+    ws.onopen = () => { ws.send(JSON.stringify({ token: getToken() })); };
     ws.onmessage = e => { setState("connected"); setOutput(old => stripTerminalEscapes(old + String(e.data)).slice(-64000)); };
-    ws.onerror = () => { setPassword(""); setError(new Error("Terminal connection failed. Check connectivity and server settings.")); };
-    ws.onclose = e => { setPassword(""); setState("disconnected"); if (e.code === 1008) setError(new Error("Terminal access rejected. Verify your Nexus password and that terminal access is enabled.")); };
+    ws.onerror = () => { setError(new Error("Terminal connection failed. Check connectivity and server settings.")); };
+    ws.onclose = e => { setState("disconnected"); if (e.code === 1008) setError(new Error("Terminal access rejected. Sign in again and check that terminal access is enabled.")); };
   }
   function send(value: string) { if (socket.current?.readyState === WebSocket.OPEN && state === "connected") socket.current.send(value); }
   return <Panel title="Optional browser terminal" extra={<Badge state={state} />}><div className="hl-pad space-y-4">
     {!host.terminal_enabled || !host.is_enabled ? <Empty title="Terminal access is disabled">Enable it explicitly in this server’s settings after securing SSH access. Ordinary monitoring and logs do not require terminal access.</Empty> : <>
       {error && <ErrorNote error={error} />}
-      {state === "disconnected" ? <form onSubmit={connect} className="flex items-end gap-3"><Field label="Fresh Nexus password"><input type="password" className="hl-input" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></Field><button className="hl-button hl-primary">Connect to {host.name}</button></form> : <div className="hl-toolbar"><button className="hl-button hl-danger" onClick={() => socket.current?.close()}>Disconnect</button><button className="hl-button" onClick={() => send("\x03")} disabled={state !== "connected"}>Ctrl+C</button></div>}
+      {state === "disconnected" ? <form onSubmit={connect}><button className="hl-button hl-primary">Connect to {host.name}</button></form> : <div className="hl-toolbar"><button className="hl-button hl-danger" onClick={() => socket.current?.close()}>Disconnect</button><button className="hl-button" onClick={() => send("\x03")} disabled={state !== "connected"}>Ctrl+C</button></div>}
       <pre ref={terminal} className="hl-code h-80" aria-live="off">{output || "Terminal output appears here after authentication."}</pre>
       <form className="flex gap-2" onSubmit={e => { e.preventDefault(); send(command + "\r"); setCommand(""); }}><input className="hl-input font-mono" aria-label="Terminal command" placeholder="Enter a command…" disabled={state !== "connected"} value={command} onChange={e => setCommand(e.target.value)} autoComplete="off" spellCheck={false} /><button className="hl-button" disabled={state !== "connected"}>Send</button></form>
       <p className="text-xs text-zinc-500">Line-oriented terminal to this configured server. Input idle timeout: five minutes. Full-screen terminal applications may require a local SSH client.</p>

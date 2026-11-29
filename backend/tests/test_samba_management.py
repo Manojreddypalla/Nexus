@@ -16,7 +16,7 @@ def test_samba_preview_approval_verification_and_replay_guards(client, test_db, 
     host_id = make_host(client, headers).json()["id"]
     base = f"/api/v1/homelab/hosts/{host_id}/smb"
     assert client.get(base + "/options", headers=headers).status_code == 403
-    assert client.patch(f"/api/v1/homelab/hosts/{host_id}", headers=headers, json={"management_enabled": True, "current_password": "securepassword123"}).status_code == 200
+    assert client.patch(f"/api/v1/homelab/hosts/{host_id}", headers=headers, json={"management_enabled": True}).status_code == 200
     spec = {"name": "Storage", "path": "/media/drive", "username": "fixture", "read_only": True}
     operations = []
     async def operation(_host, payload):
@@ -34,9 +34,10 @@ def test_samba_preview_approval_verification_and_replay_guards(client, test_db, 
     monkeypatch.setattr(homelab, "refresh_host", refresh)
     assert client.get(base + "/options", headers=headers).status_code == 200
     assert client.post(base + "/preview", headers=headers, json=spec).json()["share"] == spec
-    approval = {**spec, "configuration_hash": "a" * 64, "confirmed": True, "current_password": "wrong"}
-    assert client.post(base + "/approve", headers=headers, json=approval).status_code == 403
-    approval["current_password"] = "securepassword123"
+    approval = {**spec, "configuration_hash": "a" * 64, "confirmed": False}
+    assert client.post(base + "/approve", json={**approval, "confirmed": True}).status_code == 401
+    assert client.post(base + "/approve", headers=headers, json=approval).status_code == 400
+    approval["confirmed"] = True
     approval["configuration_hash"] = "b" * 64
     assert client.post(base + "/approve", headers=headers, json=approval).status_code == 409
     approval["configuration_hash"] = "a" * 64

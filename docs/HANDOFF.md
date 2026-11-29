@@ -18,7 +18,7 @@ Changes to App.tsx, Layout.tsx, api.ts, and serverConfig.ts must preserve both w
 
 - Eleven web Home Server routes: `/homelab/{overview,servers,containers,compose,services,storage,network,smb,ssh,logs,history}`. Desktop navigation is collapsible; narrow browsers have a page selector.
 - Multiple hosts, fingerprint-verified SSH configuration, encrypted backend credentials, read-only telemetry, Docker/Compose/system services, storage/SMB/network, history, availability, settings, audit, logs/SSE and an optional line terminal.
-- Management requires explicit enablement, exact confirmation, fresh Nexus-password reauthentication, one-use approval and a newly observed resulting state. No delete/prune or automatic recovery operation exists.
+- Management requires explicit enablement, exact confirmation, an authenticated owner session, one-use approval and a newly observed resulting state. No delete/prune or automatic recovery operation exists.
 - Epic uses pinned Legendary 0.21.1 in a headless JSON worker; browser login/2FA stays on Epic. Tokens are encrypted; refresh rotations persist before optional metadata retrieval; leases prevent overlap. Default sync: six hours. Catalog/achievement caches expire independently at seven days/24 hours.
 - Provider ownership and nullable playtime remain separate. Canonical imported baseline uses the largest known provider aggregate; manual sessions/adjustments/overrides remain intact. Lifetime imports create no fictional dated sessions.
 - Android retains native token persistence, More/offline UX and its configured HTTP scheme for trusted LAN support. SSH and Legendary never run on Android.
