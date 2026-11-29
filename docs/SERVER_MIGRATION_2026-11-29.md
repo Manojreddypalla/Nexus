@@ -1,6 +1,14 @@
 # Windows to HP T630 migration — 2026-11-29
 
 
+## Owner-control follow-up
+
+The active backend and frontend now use `owner-controls-20261129`, built from source commit `c1572f4b483b7c072289d35491ac227ee306ee87`. Release artifacts are in `/home/honey/nexus/releases/owner-controls-20261129`. The preceding paired backup is `/home/honey/nexus/storage/backups/nexus-20261129T121024Z`. Database revision remains `006_library_preferences`; the database and unrelated containers were not restarted.
+
+Repeated Nexus-password prompts were removed from authenticated management actions, server settings, the browser terminal and SMB setup. Account sign-in, host ownership, explicit enablement, operation confirmation, one-use approvals and observed-state verification remain. Availability controls now say **Pause checks** / **Resume checks** and display **Monitoring paused**, with links to actual container/service controls.
+
+Validation: 58 backend tests passed on Windows and inside the deployment image with networking disabled; frontend and both production images built successfully. On the deployed website, settings saved without a second password, the browser terminal connected with the existing session, and Komga was stopped through its container action without re-entering a password. The action audit reported `verified: true`, Docker independently reported `exited` with restart policy `unless-stopped`, and fresh TCP/HTTP requests to port 25600 failed. Komga was intentionally left stopped and its availability monitor remains paused. The earlier availability Pause button only paused checks; it did not block or stop the application. No APK was built or published for this follow-up.
+
 ## Repair deployment after migration
 
 The active backend and frontend now use `repair-b4fc605`, built from source commit `b4fc6059929907365c9a3e683aa512860fbbe463`; Alembic is at `006_library_preferences`. Active release source/build artifacts are in `/home/honey/nexus/releases/repair-b4fc605`. The older image/source details below describe the initial migration and are retained for recovery history.

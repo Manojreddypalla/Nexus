@@ -4,6 +4,8 @@ Updated 2026-11-29 (Asia/Calcutta).
 
 ## Current project state
 
+**Owner controls follow-up:** deployed images are `owner-controls-20261129` from `c1572f4`. Authenticated HomeLab actions/settings/terminal/SMB no longer require a repeated Nexus password. Availability pause is explicitly labelled as monitoring only. Komga was stopped through the live web action, independently confirmed unreachable on port 25600, and intentionally left stopped. Its monitor remains paused. 58 backend tests passed on Windows and Linux; production images/build and live terminal/settings/actions passed. No APK rebuilt. See the migration record for the paired backup and release location.
+
 **GitHub APK publication:** [v0.3.0 — Android Preview](https://github.com/Manojreddypalla/Nexus/releases/tag/v0.3.0) is published as a prerelease with `Nexus-0.3.0-debug.apk` and `SHA256SUMS`. Tag points to `9c0cd70`, preserving the exact merged Android source used for the artifact. APK signature and public download checksum passed. This publishes the existing debug artifact; no release keystore, native source changes, or CI/CD pipeline were introduced. The main branch and unrelated uncommitted deployment work were left untouched by publication.
 
 **Server migration completed 2026-11-29:** production Nexus runs in Docker on `192.168.1.96`, at `http://192.168.1.96:8088`. Windows backend is stopped. See [migration record and recovery procedure](SERVER_MIGRATION_2026-11-29.md) for exact paths, image tags, backups, credential handling, Android setup, and verification. HTTPS is deferred by user choice. The merged Android app was rebuilt successfully as a debug APK; native Android source/configuration was unchanged.

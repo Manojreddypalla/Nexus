@@ -50,7 +50,7 @@ Use a maintenance window so there are no writes during the final backup/copy. Do
 
 ## Initial administration gate
 
-The discovered HP T630 is configured for read-only monitoring. Management and terminal remain disabled. Before enabling remote administration, replace the previously shared weak SSH password or configure a dedicated SSH key. Verify its host fingerprint out of band. Give the account only required Docker/read permissions and narrowly scoped `sudo -n systemctl` rules for explicitly approved services. Nexus does not install sudo rules or modify SSH/Samba/storage configuration.
+Newly added servers start with read-only monitoring, management and terminal disabled. The migrated HP T630 retains its owner-enabled management and terminal settings, as recorded in the migration report. Before enabling remote administration, replace the previously shared weak SSH password or configure a dedicated SSH key. Verify its host fingerprint out of band. Give the account only required Docker/read permissions and narrowly scoped `sudo -n systemctl` rules for explicitly approved services. Nexus does not install sudo rules or modify SSH/Samba/storage configuration.
 
 Container/Compose/service controls use the signed-in owner session, explicit confirmation and one-use approval; no repeated Nexus password is required. Critical connectivity services are protected. No delete/prune/volume-removal or automatic recovery operation is provided. Do not test disruptive controls on live services without owner confirmation.
 
