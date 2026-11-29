@@ -3,29 +3,30 @@ import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Layout } from "./components/Layout";
 import { AuthPage } from "./pages/AuthPage";
-import { HomePage } from "./pages/HomePage";
 import { LibraryPage } from "./pages/LibraryPage";
-import { MediaDetailPage } from "./pages/MediaDetailPage";
-import { ActivityPage } from "./pages/ActivityPage";
-import { AnalyticsPage } from "./pages/AnalyticsPage";
-import { CalendarPage } from "./pages/CalendarPage";
-import { CollectionsPage } from "./pages/CollectionsPage";
-import { IntegrationsPage } from "./pages/IntegrationsPage";
-import { ServerManagementPage } from "./pages/ServerManagementPage";
-import { ImportExportPage, SettingsPage } from "./pages/SystemPages";
-import { AllBooksPage, ContinueReadingPage } from "./pages/ReadPages";
-import {
-  DynamicJellyfinLibraryPage,
-  NowWatchingPage,
-  RecentlyAddedPage,
-  RecentlyWatchedPage,
-  WatchAllMediaPage,
-  WatchQueuePage,
-} from "./pages/WatchPages";
 import { apiFetch, getToken, loadPersistedToken } from "./lib/api";
 import { getServerUrlSync, isNativeApp, loadServerUrl } from "./lib/serverConfig";
 import { ServerSetupPage } from "./pages/ServerSetupPage";
-import { MorePage } from "./pages/MorePage";
+
+const HomePage = React.lazy(() => import("./pages/HomePage").then(module => ({ default: module.HomePage })));
+const MediaDetailPage = React.lazy(() => import("./pages/MediaDetailPage").then(module => ({ default: module.MediaDetailPage })));
+const ActivityPage = React.lazy(() => import("./pages/ActivityPage").then(module => ({ default: module.ActivityPage })));
+const AnalyticsPage = React.lazy(() => import("./pages/AnalyticsPage").then(module => ({ default: module.AnalyticsPage })));
+const CalendarPage = React.lazy(() => import("./pages/CalendarPage").then(module => ({ default: module.CalendarPage })));
+const CollectionsPage = React.lazy(() => import("./pages/CollectionsPage").then(module => ({ default: module.CollectionsPage })));
+const IntegrationsPage = React.lazy(() => import("./pages/IntegrationsPage").then(module => ({ default: module.IntegrationsPage })));
+const ServerManagementPage = React.lazy(() => import("./pages/ServerManagementPage").then(module => ({ default: module.ServerManagementPage })));
+const ImportExportPage = React.lazy(() => import("./pages/SystemPages").then(module => ({ default: module.ImportExportPage })));
+const SettingsPage = React.lazy(() => import("./pages/SystemPages").then(module => ({ default: module.SettingsPage })));
+const AllBooksPage = React.lazy(() => import("./pages/ReadPages").then(module => ({ default: module.AllBooksPage })));
+const ContinueReadingPage = React.lazy(() => import("./pages/ReadPages").then(module => ({ default: module.ContinueReadingPage })));
+const DynamicJellyfinLibraryPage = React.lazy(() => import("./pages/WatchPages").then(module => ({ default: module.DynamicJellyfinLibraryPage })));
+const NowWatchingPage = React.lazy(() => import("./pages/WatchPages").then(module => ({ default: module.NowWatchingPage })));
+const RecentlyAddedPage = React.lazy(() => import("./pages/WatchPages").then(module => ({ default: module.RecentlyAddedPage })));
+const RecentlyWatchedPage = React.lazy(() => import("./pages/WatchPages").then(module => ({ default: module.RecentlyWatchedPage })));
+const WatchAllMediaPage = React.lazy(() => import("./pages/WatchPages").then(module => ({ default: module.WatchAllMediaPage })));
+const WatchQueuePage = React.lazy(() => import("./pages/WatchPages").then(module => ({ default: module.WatchQueuePage })));
+const MorePage = React.lazy(() => import("./pages/MorePage").then(module => ({ default: module.MorePage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -76,6 +77,7 @@ const AuthenticatedApp: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
 
         {/* Gaming */}
         <Route path="/gaming/all" element={<LibraryPage title="All PC Games" mediaType="game" defaultMediaTypeForCreate="game" />} />
+        <Route path="/gaming/favorites" element={<LibraryPage title="Favorite Games" mediaType="game" favoriteOnly defaultMediaTypeForCreate="game" />} />
         <Route path="/gaming/recent" element={<LibraryPage title="Recently Played Games" mediaType="game" playedOnly defaultSortBy="last_played" defaultMediaTypeForCreate="game" />} />
         <Route path="/gaming/playing" element={<LibraryPage title="Currently Playing" mediaType="game" statusFilter="playing" defaultMediaTypeForCreate="game" />} />
         <Route path="/gaming/completed" element={<LibraryPage title="Completed Games" mediaType="game" statusFilter="completed" defaultMediaTypeForCreate="game" />} />
@@ -84,6 +86,7 @@ const AuthenticatedApp: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
 
         {/* Watch */}
         <Route path="/watch/all" element={<WatchAllMediaPage title="All Watch Media" />} />
+        <Route path="/watch/favorites" element={<WatchAllMediaPage title="Favorite Movies & Shows" fixedFavorite />} />
         <Route path="/watch/continue" element={<WatchQueuePage mode="continue" />} />
         <Route path="/watch/next-up" element={<WatchQueuePage mode="next_up" />} />
         <Route path="/watch/now" element={<NowWatchingPage />} />
@@ -96,6 +99,7 @@ const AuthenticatedApp: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
 
         {/* Read */}
         <Route path="/read/all" element={<AllBooksPage title="All Books" category="all" />} />
+        <Route path="/read/favorites" element={<AllBooksPage title="Favorite Books" fixedFavorite />} />
         <Route path="/read/continue" element={<ContinueReadingPage />} />
         <Route path="/read/recent" element={<AllBooksPage title="Recently Read" category="recent" />} />
         <Route path="/read/reading" element={<AllBooksPage title="Currently Reading" category="reading" />} />
@@ -135,8 +139,8 @@ export function App() {
   const [serverUrl, setServerUrl] = useState<string>(() => getServerUrlSync());
 
   useEffect(() => {
-    const onUnauth = () => setAuthed(false);
-    const onServerChange = () => setServerUrl(getServerUrlSync());
+    const onUnauth = () => { queryClient.clear(); setAuthed(false); };
+    const onServerChange = () => { queryClient.clear(); setServerUrl(getServerUrlSync()); };
     window.addEventListener("nexus:unauthorized", onUnauth);
     window.addEventListener("nexus:server-url-changed", onServerChange);
     return () => {
@@ -170,7 +174,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         {authed ? (
-          <AuthenticatedApp onLogout={() => setAuthed(false)} />
+          <AuthenticatedApp onLogout={() => { queryClient.clear(); setAuthed(false); }} />
         ) : (
           <AuthPage onAuthSuccess={() => setAuthed(true)} />
         )}

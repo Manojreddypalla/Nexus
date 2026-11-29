@@ -73,11 +73,14 @@ class SSHManager:
     def connect(self, host, credentials):
         with self.guard:
             cached = self.pool.get(host.id)
-            if cached and time.monotonic() - cached[2] < 120 and cached[0].get_transport() and cached[0].get_transport().is_active():
+            if cached and (time.monotonic() - cached[2] < 120 or self.stream_counts.get(host.id, 0)) and cached[0].get_transport() and cached[0].get_transport().is_active():
                 return cached[0], cached[1]
             self.disconnect(host.id)
             while len(self.pool) >= 4:
-                self.disconnect(next(iter(self.pool)))
+                idle_host = next((host_id for host_id in self.pool if not self.stream_counts.get(host_id, 0)), None)
+                if idle_host is None:
+                    raise SSHFailure("busy", "SSH connection limit reached; close an existing terminal or live log")
+                self.disconnect(idle_host)
             client = paramiko.SSHClient()
             client.set_missing_host_key_policy(PinnedKey(host.host_key_fingerprint))
             key = None
@@ -168,5 +171,5 @@ def management_command(kind, target, action, allowed_services):
             raise ValueError("Unsupported service action")
         if target in ("ssh.service", "sshd.service", "docker.service", "tailscaled.service", "NetworkManager.service", "systemd-networkd.service"):
             raise ValueError("Critical connectivity service is protected from remote management")
-        return shlex.join(["sudo", "-n", "systemctl", action, target])
+        return shlex.join(["sudo", "-S", "-p", "", "--", "systemctl", action, target])
     raise ValueError("Unsupported management resource")

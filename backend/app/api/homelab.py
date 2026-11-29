@@ -21,6 +21,7 @@ from app.models.core import User
 from app.models.homelab import AvailabilityMonitor, AvailabilitySample, HostSample, ManagedHost, ManagementApproval, ManagementAudit
 from app.services.homelab_service import INTERVALS, check_monitor, credentials, refresh_host
 from app.services.ssh_manager import SSHFailure, management_command, probe_key, ssh_manager
+from app.services.samba_service import samba_operation
 
 router = APIRouter(prefix="/homelab", tags=["homelab"])
 
@@ -69,6 +70,25 @@ class MonitorInput(BaseModel):
     kind: str = Field(default="http", pattern="^(http|tcp|ssh)$")
     host_id: Optional[str] = None
     interval_seconds: int = Field(default=60, ge=30, le=86400)
+
+
+class SambaShare(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9 _.\-]{0,63}$")
+    path: str = Field(min_length=2, max_length=4096, pattern=r"^/[^\x00-\x1f%]+$")
+    username: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_.\-]{0,31}$")
+    read_only: bool = True
+
+
+class ApproveSambaShare(SambaShare):
+    configuration_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    confirmed: bool
+    current_password: SecretStr
+
+
+class ExecuteSambaShare(SambaShare):
+    configuration_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    approval: str
 
 
 def owned_host(db, user, host_id):
@@ -271,8 +291,17 @@ async def execute(host_id: str, payload: ExecuteAction, user: User = Depends(get
     previous_observation = host.snapshot_json.get("timestamps", {}).get(category)
     try:
         for command in commands:
-            code, _, _ = await asyncio.to_thread(ssh_manager.run, host, secret, command)
-            results.append({"exit_code": code})
+            sudo_input = secret.get("password", "") + "\n" if command.startswith("sudo ") and secret.get("password") else None
+            if sudo_input is None:
+                code, _, stderr = await asyncio.to_thread(ssh_manager.run, host, secret, command)
+            else:
+                code, _, stderr = await asyncio.to_thread(ssh_manager.run, host, secret, command, input_text=sudo_input)
+            result = {"exit_code": code}
+            if code:
+                result["error"] = sanitize_log_message(stderr, list(secret.values()))[-500:] or "The server rejected the command"
+            results.append(result)
+            if code:
+                break
         await refresh_host(db, host, force=True)
     except SSHFailure as exc:
         results.append({"error": str(exc)})
@@ -414,6 +443,87 @@ def audit(host_id: str, user: User = Depends(get_current_user), db: Session = De
     owned_host(db, user, host_id)
     return [{"at": x.occurred_at, "action": x.action, "target": x.target, "result": x.result_json} for x in db.scalars(
         select(ManagementAudit).where(ManagementAudit.host_id == host_id).order_by(ManagementAudit.occurred_at.desc()).limit(100))]
+
+
+def samba_host(db, user, host_id):
+    host = owned_host(db, user, host_id)
+    if not host.is_enabled or not host.management_enabled:
+        raise HTTPException(status_code=403, detail="Enable management on this server before adding storage shares")
+    return host
+
+
+def samba_payload(payload):
+    return payload.model_dump(include={"name", "path", "username", "read_only", "configuration_hash"})
+
+
+def samba_hash(payload):
+    return hashlib.sha256(json.dumps(samba_payload(payload), sort_keys=True).encode()).hexdigest()
+
+
+@router.get("/hosts/{host_id}/smb/options")
+async def samba_options(host_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    host = samba_host(db, user, host_id)
+    try:
+        return await samba_operation(host, {"operation": "inspect"})
+    except SSHFailure as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+
+@router.post("/hosts/{host_id}/smb/preview")
+async def preview_samba_share(host_id: str, payload: SambaShare, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    host = samba_host(db, user, host_id)
+    try:
+        return await samba_operation(host, {"operation": "preview", **samba_payload(payload)})
+    except SSHFailure as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@router.post("/hosts/{host_id}/smb/approve")
+async def approve_samba_share(host_id: str, payload: ApproveSambaShare, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    host = samba_host(db, user, host_id)
+    reauthenticate(user, payload.current_password)
+    if not payload.confirmed:
+        raise HTTPException(status_code=400, detail="Confirm this storage share and its permissions")
+    try:
+        preview = await samba_operation(host, {"operation": "preview", **samba_payload(payload)})
+    except SSHFailure as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if preview["configuration_hash"] != payload.configuration_hash or preview["share"] != payload.model_dump(include={"name", "path", "username", "read_only"}):
+        raise HTTPException(status_code=409, detail="The storage path or Samba configuration changed; review the share again")
+    ticket = secrets.token_urlsafe(32)
+    db.add(ManagementApproval(id=hashlib.sha256(ticket.encode()).hexdigest(), user_id=user.id, host_id=host.id,
+        payload_hash=samba_hash(payload), expires_at=datetime.now(timezone.utc) + timedelta(seconds=90)))
+    db.commit()
+    return {"approval": ticket, "expires_in_seconds": 90}
+
+
+@router.post("/hosts/{host_id}/smb/execute")
+async def execute_samba_share(host_id: str, payload: ExecuteSambaShare, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    host = samba_host(db, user, host_id)
+    approval = db.get(ManagementApproval, hashlib.sha256(payload.approval.encode()).hexdigest())
+    if not approval or approval.user_id != user.id or approval.host_id != host.id or approval.payload_hash != samba_hash(payload):
+        raise HTTPException(status_code=403, detail="Share approval does not match these settings")
+    changed = db.execute(update(ManagementApproval).where(ManagementApproval.id == approval.id,
+        ManagementApproval.consumed.is_(False), ManagementApproval.expires_at > datetime.now(timezone.utc))
+        .values(consumed=True).execution_options(synchronize_session=False)).rowcount
+    db.commit()
+    if not changed:
+        raise HTTPException(status_code=403, detail="Share approval expired or was already used")
+    try:
+        previous = host.snapshot_json.get("timestamps", {}).get("smb")
+        result = await samba_operation(host, {"operation": "create", **samba_payload(payload)})
+        await refresh_host(db, host, force=True)
+        shares = host.snapshot_json.get("smb", {}).get("shares", [])
+        observed_at = host.snapshot_json.get("timestamps", {}).get("smb")
+        result["verified"] = bool(result.get("verified") and host.status == "online" and observed_at and observed_at != previous
+            and any(share.get("name") == payload.name and share.get("path") == payload.path for share in shares))
+    except SSHFailure as error:
+        result = {"verified": False, "error": str(error)}
+    db.add(ManagementAudit(host_id=host.id, user_id=user.id, action="smb:create", target=payload.name, result_json=result))
+    db.commit()
+    if not result.get("verified"):
+        raise HTTPException(status_code=502, detail=result.get("error") or "Share creation was attempted; inspect the share list and audit before retrying")
+    return result
 
 
 class CompatibleAction(BaseModel):

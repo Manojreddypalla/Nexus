@@ -176,6 +176,7 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
       title: "Gaming",
       items: [
         { label: "All Games", to: "/gaming/all", icon: Gamepad2 },
+        { label: "Favorite Games", to: "/gaming/favorites", icon: Heart },
         { label: "Recently Played", to: "/gaming/recent", icon: Clock },
         { label: "Currently Playing", to: "/gaming/playing", icon: Play },
         { label: "Completed", to: "/gaming/completed", icon: CheckCircle2 },
@@ -187,6 +188,7 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
       title: "Watch",
       items: [
         { label: "All Media", to: "/watch/all", icon: Film },
+        { label: "Favorite Movies & Shows", to: "/watch/favorites", icon: Heart },
         { label: "Continue Watching", to: "/watch/continue", icon: Play },
         { label: "Next Up", to: "/watch/next-up", icon: SkipForward },
         { label: "Now Watching", to: "/watch/now", icon: Radio },
@@ -213,6 +215,7 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
       title: "Read",
       items: [
         { label: "All Books", to: "/read/all", icon: BookOpen },
+        { label: "Favorite Books", to: "/read/favorites", icon: Heart },
         { label: "Continue Reading", to: "/read/continue", icon: Play },
         { label: "Recently Read", to: "/read/recent", icon: Clock },
         { label: "Currently Reading", to: "/read/reading", icon: BookOpen },
@@ -383,7 +386,9 @@ export const Layout: React.FC<{ appName?: string; onLogout: () => void }> = ({ a
         )}
 
         <main className="flex-1 p-4 md:p-6 pb-28 md:pb-6">
-          <Outlet />
+          <React.Suspense fallback={<div role="status" className="animate-pulse rounded-2xl border border-zinc-800 bg-zinc-900/50 p-8 text-sm text-zinc-400">Loading page…</div>}>
+            <Outlet />
+          </React.Suspense>
         </main>
       </div>
 

@@ -1,7 +1,7 @@
 import json
 import httpx
 from typing import Optional
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import delete, update
@@ -14,31 +14,35 @@ from app.models.core import Artwork, LibraryItem, ProviderConnection, User
 from app.providers.jellyfin import JellyfinProvider
 from app.providers.komga import KomgaProvider
 from app.services.artwork_service import resolve_artwork_file, save_uploaded_artwork
+from app.services.image_cache_service import image_cache, image_response, provider_image_key
 
 router = APIRouter(prefix="/artwork", tags=["artwork"])
 
 
 @router.get("/komga/{conn_id}/{resource}/{external_id}")
-async def proxy_komga_image(conn_id: str, resource: str, external_id: str, db: Session = Depends(get_db)):
+async def proxy_komga_image(conn_id: str, resource: str, external_id: str, request: Request, db: Session = Depends(get_db)):
     if resource not in ("series", "books"):
         raise HTTPException(status_code=404, detail="Image not found")
     conn = db.get(ProviderConnection, conn_id)
     if not conn or conn.provider_type != "komga" or conn.is_disconnected:
         raise HTTPException(status_code=404, detail="Provider not found")
-    creds = json.loads(decrypt_secret(conn.encrypted_credentials) or "{}")
-    if not creds:
-        raise HTTPException(status_code=502, detail="Komga credentials could not be loaded; check the server credential encryption configuration")
-    provider = KomgaProvider(base_url=conn.base_url, credentials=creds)
-    try:
-        async with httpx.AsyncClient(headers={**provider._headers(), "Accept": "image/*"}, timeout=15) as client:
-            response = await client.get(f"{provider.base_url}/api/v1/{resource}/{external_id}/thumbnail")
-            response.raise_for_status()
-    except httpx.HTTPError:
-        raise HTTPException(status_code=502, detail="Komga artwork is temporarily unavailable")
-    media_type = response.headers.get("content-type", "image/jpeg")
-    if not media_type.startswith("image/"):
-        raise HTTPException(status_code=502, detail="Komga did not return artwork")
-    return Response(content=response.content, media_type=media_type, headers={"Cache-Control": "private, max-age=3600"})
+    async def fetch():
+        creds = json.loads(decrypt_secret(conn.encrypted_credentials) or "{}")
+        if not creds:
+            raise HTTPException(status_code=502, detail="Komga credentials could not be loaded; check the server credential encryption configuration")
+        provider = KomgaProvider(base_url=conn.base_url, credentials=creds)
+        try:
+            async with httpx.AsyncClient(headers={**provider._headers(), "Accept": "image/*"}, timeout=15) as client:
+                response = await client.get(f"{provider.base_url}/api/v1/{resource}/{external_id}/thumbnail")
+                response.raise_for_status()
+        except httpx.HTTPError:
+            raise HTTPException(status_code=502, detail="Komga artwork is temporarily unavailable")
+        media_type = response.headers.get("content-type", "image/jpeg")
+        if not media_type.startswith("image/"):
+            raise HTTPException(status_code=502, detail="Komga did not return artwork")
+        return response.content, media_type
+    image = await image_cache.get_or_fetch(provider_image_key(conn, resource, external_id), fetch)
+    return image_response(image, request)
 
 
 class ArtworkUrlRequest(BaseModel):
@@ -148,25 +152,27 @@ def get_artwork_file(filename: str):
     path = resolve_artwork_file(filename)
     if not path:
         raise HTTPException(status_code=404, detail="Artwork not found")
-    return FileResponse(path)
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @router.get("/jellyfin/{conn_id}/{jf_item_id}")
 async def proxy_jellyfin_image(
     conn_id: str,
     jf_item_id: str,
+    request: Request,
     kind: str = Query(default="Primary"),
     max_width: int = Query(default=600, ge=100, le=1920),
     db: Session = Depends(get_db),
 ):
     """Server-side proxy for Jellyfin artwork so access tokens are never exposed in browser URLs."""
     conn = db.get(ProviderConnection, conn_id)
-    if not conn or conn.provider_type != "jellyfin":
+    if not conn or conn.provider_type != "jellyfin" or conn.is_disconnected:
         raise HTTPException(status_code=404, detail="Provider not found")
-    creds = json.loads(decrypt_secret(conn.encrypted_credentials) or "{}") if conn.encrypted_credentials else {}
-    jf = JellyfinProvider(base_url=conn.base_url, credentials=creds, config=conn.config_json)
-    img = await jf.fetch_image(jf_item_id, kind=kind, max_width=max_width)
+    async def fetch():
+        creds = json.loads(decrypt_secret(conn.encrypted_credentials) or "{}") if conn.encrypted_credentials else {}
+        jf = JellyfinProvider(base_url=conn.base_url, credentials=creds, config=conn.config_json)
+        return await jf.fetch_image(jf_item_id, kind=kind, max_width=max_width)
+    img = await image_cache.get_or_fetch(provider_image_key(conn, jf_item_id, kind, max_width), fetch)
     if not img:
         raise HTTPException(status_code=404, detail="Image not found")
-    content, media_type = img
-    return Response(content=content, media_type=media_type, headers={"Cache-Control": "public, max-age=3600"})
+    return image_response(img, request)

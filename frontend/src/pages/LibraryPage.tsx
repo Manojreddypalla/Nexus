@@ -1,9 +1,13 @@
-import React, { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, List, Rows3, Plus, Search, Archive, CheckSquare } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LayoutGrid, List, Rows3, Plus, Search, Archive, CheckSquare, ArrowUp, ArrowDown, ChevronsUp, ChevronsDown, GripVertical } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { MediaCard, LibraryItemSummary } from "../components/MediaCard";
 import { NexusSelect } from "../components/NexusSelect";
+import { LibraryCategoryNav } from "../components/LibraryCategoryNav";
+import { useFavorite } from "../lib/useFavorite";
+import { useDebouncedValue } from "../lib/useDebouncedValue";
+import { useLibrarySettings } from "../lib/useLibrarySettings";
 
 interface LibraryPageProps {
   title: string;
@@ -27,16 +31,25 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
   defaultMediaTypeForCreate = "game",
 }) => {
   const qc = useQueryClient();
-  const [viewMode, setViewMode] = useState<"grid" | "list" | "compact">("grid");
-  const [cardSize, setCardSize] = useState<"small" | "medium" | "large">("medium");
+  const favorite = useFavorite();
+  const librarySettings = useLibrarySettings(mediaType === "game" ? "gaming" : "library", defaultSortBy);
+  const { view_mode: viewMode, card_size: cardSize, sort_by: sortBy, sort_dir: sortDir } = librarySettings.settings;
+  const setViewMode = (view_mode: "grid" | "list" | "compact") => librarySettings.setSettings({ view_mode });
+  const setCardSize = (card_size: "small" | "medium" | "large") => librarySettings.setSettings({ card_size });
+  const setSortBy = (sort_by: string) => { setArrangeMode(sort_by === "custom"); librarySettings.setSettings({ sort_by, sort_dir: sort_by === "title" || sort_by === "status" || sort_by === "custom" ? "asc" : "desc" }); };
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search);
   const [sourceFilter, setSourceFilter] = useState("");
-  const [sortBy, setSortBy] = useState(defaultSortBy);
   const [archivedOnly, setArchivedOnly] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkStatus, setBulkStatus] = useState("unspecified");
+  const [page, setPage] = useState(0);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [arrangeMode, setArrangeMode] = useState(false);
+  const pageSize = 48;
+  useEffect(() => { setPage(0); setSelectedIds([]); }, [sourceFilter, mediaType, providerLibraryId, statusFilter, favoriteOnly, playedOnly, archivedOnly, debouncedSearch, sortBy]);
 
   const [newTitle, setNewTitle] = useState("");
   const [newType, setNewType] = useState(defaultMediaTypeForCreate);
@@ -52,18 +65,48 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
   if (favoriteOnly) params.set("favorite", "true");
   if (playedOnly) params.set("played_only", "true");
   if (archivedOnly) params.set("archived_only", "true");
-  if (search.trim()) params.set("search", search.trim());
+  if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
   params.set("sort_by", sortBy);
-  params.set("sort_dir", sortBy === "title" || sortBy === "status" ? "asc" : "desc");
+  params.set("sort_dir", sortDir);
+  params.set("limit", String(pageSize));
+  params.set("offset", String(page * pageSize));
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["library", sourceFilter, mediaType, providerLibraryId, statusFilter, favoriteOnly, playedOnly, archivedOnly, search, sortBy],
-    queryFn: () => apiFetch<{ total: number; items: LibraryItemSummary[] }>(`/library?${params.toString()}`),
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    meta: { favoritesOnly: Boolean(favoriteOnly) },
+    queryKey: ["library", sourceFilter, mediaType, providerLibraryId, statusFilter, favoriteOnly, playedOnly, archivedOnly, debouncedSearch, sortBy, sortDir, page],
+    queryFn: ({ signal }) => apiFetch<{ total: number; items: LibraryItemSummary[] }>(`/library?${params.toString()}`, { signal }),
+    enabled: librarySettings.isReady,
   });
 
+  const reorder = useMutation({
+    mutationFn: (movement: { item_id: string; placement: "top" | "bottom" | "before" | "after" | "up" | "down"; target_id?: string }) =>
+      apiFetch<{ order: string[] }>("/library/order", { method: "POST", body: JSON.stringify(movement) }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["library"] }); },
+  });
+  const customOrdering = mediaType === "game" && sortBy === "custom";
+  const arranging = customOrdering && arrangeMode;
+  function dropBefore(event: React.DragEvent, target: string) {
+    event.preventDefault();
+    const id = event.dataTransfer.getData("text/plain") || draggedId;
+    if (arranging && id && id !== target && !reorder.isPending) reorder.mutate({ item_id: id, placement: "before", target_id: target });
+    setDraggedId(null);
+  }
+  function moveControls(item: LibraryItemSummary, index: number) {
+    if (!arranging) return null;
+    return <div className="mb-2 flex flex-wrap items-center justify-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/80 p-1" aria-label={`Arrange ${item.title}`}>
+      <span draggable onDragStart={event => { event.dataTransfer.setData("text/plain", item.id); event.dataTransfer.effectAllowed = "move"; setDraggedId(item.id); }} onDragEnd={() => setDraggedId(null)} title="Drag to reorder" className="cursor-grab p-1 text-zinc-400"><GripVertical size={16} /></span>
+      {[
+        { label: "Move to top", icon: ChevronsUp, placement: "top" as const, target: undefined, disabled: page === 0 && index === 0 },
+        { label: "Move up", icon: ArrowUp, placement: index === 0 ? "up" as const : "before" as const, target: data?.items[index - 1]?.id, disabled: page === 0 && index === 0 },
+        { label: "Move down", icon: ArrowDown, placement: index === (data?.items.length || 0) - 1 ? "down" as const : "after" as const, target: data?.items[index + 1]?.id, disabled: page * pageSize + index === (data?.total || 0) - 1 },
+        { label: "Move to bottom", icon: ChevronsDown, placement: "bottom" as const, target: undefined, disabled: page * pageSize + index === (data?.total || 0) - 1 },
+      ].map(({ label, icon: Icon, placement, target, disabled }) => <button key={label} type="button" title={label} aria-label={`${label}: ${item.title}`} disabled={disabled || reorder.isPending} onClick={() => reorder.mutate({ item_id: item.id, placement, target_id: target })} className="flex h-9 w-9 items-center justify-center rounded text-zinc-300 hover:bg-zinc-800 disabled:opacity-30"><Icon size={15} /></button>)}
+    </div>;
+  }
+
   const handleQuickAction = async (item: LibraryItemSummary, action: "favorite" | "complete" | "archive" | "restore") => {
+    if (action === "favorite") { favorite.toggleFavorite(item); return; }
     const body: Record<string, any> = {};
-    if (action === "favorite") body.is_favorite = !item.is_favorite;
     if (action === "complete") body.status = "completed";
     if (action === "archive") body.is_archived = true;
     if (action === "restore") body.is_archived = false;
@@ -109,13 +152,19 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
   const gridCols =
     cardSize === "small"
-      ? "grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7"
+      ? "grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2.5 sm:gap-3"
       : cardSize === "large"
-      ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
-      : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6";
+      ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"
+      : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4";
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto">
+      {mediaType === "game" && <LibraryCategoryNav category="gaming" />}
+      {favorite.error && <p role="alert" className="text-sm text-rose-300">Could not save favorite: {favorite.error.message}</p>}
+      {librarySettings.error && <p role="alert" className="text-sm text-rose-300">Could not save library settings: {librarySettings.error.message}</p>}
+      {reorder.error && <p role="alert" className="text-sm text-rose-300">Could not save order: {reorder.error.message}</p>}
+      {isError && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-500/30 p-3 text-sm text-rose-200"><span>Could not refresh the library: {error.message}</span><button type="button" onClick={() => refetch()} className="min-h-[44px] rounded-lg border border-zinc-700 px-3">Retry</button></div>}
+      {customOrdering && <div className="flex flex-wrap items-center gap-3"><button type="button" onClick={() => setArrangeMode(value => !value)} className="min-h-[44px] rounded-xl border border-indigo-500/40 bg-indigo-500/10 px-4 text-xs text-indigo-200">{arranging ? "Done arranging" : "Arrange games"}</button><p className="text-xs text-zinc-400">{arranging ? "Use the move buttons or drag a handle. Your order is saved automatically." : "Your saved custom game order."}</p></div>}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white">{title}</h1>
@@ -158,6 +207,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
               { value: "rating", label: "Sort: Rating" },
               { value: "release_date", label: "Sort: Release Date" },
               { value: "status", label: "Sort: Status" },
+              ...(mediaType === "game" ? [{ value: "custom", label: "Sort: Custom" }] : []),
             ]}
           />
 
@@ -260,22 +310,23 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
         </div>
       )}
 
-      {isLoading ? (
-        <div className={`grid gap-4 ${gridCols}`}>
+      {isLoading || !librarySettings.isReady ? (
+        <div className={`grid ${gridCols}`}>
           {Array.from({ length: 8 }).map((_, idx) => (
             <div key={idx} className="aspect-[2/3] animate-pulse rounded-xl bg-zinc-900 border border-zinc-800" />
           ))}
         </div>
       ) : data && data.items.length > 0 ? (
-        viewMode === "grid" ? (
-          <div className={`grid gap-4 ${gridCols}`}>
-            {data.items.map((item) => (
-              <div key={item.id} className="relative">
+        viewMode === "grid" && !arranging ? (
+          <div className={`grid ${gridCols}`}>
+            {data.items.map((item, index) => (
+              <div key={item.id} data-order-target={item.id} className="relative min-w-0" onDragOver={event => { if (arranging) event.preventDefault(); }} onDrop={event => dropBefore(event, item.id)}>
+                {moveControls(item, index)}
                 {selectMode && (
                   <button
                     type="button"
                     onClick={() => toggleSelectId(item.id)}
-                    className={`absolute left-2 top-2 z-20 flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold ${
+                    className={`absolute left-1.5 top-1.5 sm:left-2 sm:top-2 z-20 flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold touch-manipulation ${
                       selectedIds.includes(item.id)
                         ? "border-indigo-400 bg-indigo-600 text-white"
                         : "border-zinc-500 bg-black/70 text-transparent"
@@ -290,8 +341,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
           </div>
         ) : (
           <div className="space-y-2">
-            {data.items.map((item) => (
-              <div key={item.id} className="flex items-center gap-2">
+            {data.items.map((item, index) => (
+              <div key={item.id} data-order-target={item.id} className="flex items-center gap-2" onDragOver={event => { if (arranging) event.preventDefault(); }} onDrop={event => dropBefore(event, item.id)}>
                 {selectMode && (
                   <input
                     type="checkbox"
@@ -301,7 +352,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
                   />
                 )}
                 <div className="flex-1 min-w-0">
-                  <MediaCard item={item} viewMode={viewMode} onQuickAction={handleQuickAction} />
+                  {moveControls(item, index)}
+                  <MediaCard item={item} viewMode={arranging ? "list" : viewMode} onQuickAction={handleQuickAction} />
                 </div>
               </div>
             ))}
@@ -316,6 +368,12 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
             : "This library is empty. Add an item manually or connect a provider in Integrations."}
         </div>
       )}
+
+      {data && data.total > pageSize && <nav aria-label="Library pages" className="flex items-center justify-center gap-4 text-sm text-zinc-300">
+        <button type="button" disabled={page === 0} onClick={() => setPage(value => value - 1)} className="min-h-[44px] rounded-lg border border-zinc-800 px-4 disabled:opacity-30">Previous</button>
+        <span>Page {page + 1} of {Math.ceil(data.total / pageSize)}</span>
+        <button type="button" disabled={(page + 1) * pageSize >= data.total} onClick={() => setPage(value => value + 1)} className="min-h-[44px] rounded-lg border border-zinc-800 px-4 disabled:opacity-30">Next</button>
+      </nav>}
 
       {showAdd && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">

@@ -3,7 +3,7 @@ import io
 import json
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -19,6 +19,7 @@ from app.models.core import Artwork, Collection, LibraryItem, ProviderConnection
 from app.models.gaming import Game
 from app.models.infrastructure import ActivityEvent, Service
 from app.services.sync_service import run_provider_sync
+from app.services.library_settings_service import update_library_settings
 
 router = APIRouter(prefix="/system", tags=["system"])
 
@@ -45,6 +46,13 @@ class UpdatePreferencesRequest(BaseModel):
     default_homepage: Optional[str] = None
     global_sync_enabled: Optional[bool] = None
     max_artwork_cache_mb: Optional[int] = None
+
+
+class LibrarySettingsRequest(BaseModel):
+    sort_by: Optional[Literal["title", "playtime", "last_played", "rating", "release_date", "status", "custom", "last_read", "recently_added", "progress", "total_books"]] = None
+    sort_dir: Optional[Literal["asc", "desc"]] = None
+    view_mode: Optional[Literal["grid", "list", "compact"]] = None
+    card_size: Optional[Literal["small", "medium", "large"]] = None
 
 
 class ImportJsonRequest(BaseModel):
@@ -187,6 +195,7 @@ def get_preferences(user: User = Depends(get_current_user), db: Session = Depend
         "sidebar_collapsed": pref.sidebar_collapsed,
         "default_library_view": pref.default_library_view,
         "card_size": pref.card_size,
+        "library_settings": pref.library_settings or {},
         "dashboard_widgets": pref.dashboard_widgets,
         "timezone": pref.timezone,
         "date_format": pref.date_format,
@@ -212,6 +221,11 @@ def update_preferences(
         setattr(pref, k, v)
     db.commit()
     return {"updated": True}
+
+
+@router.patch("/library-preferences/{scope}")
+def patch_library_settings(scope: Literal["gaming", "library", "watch", "read"], payload: LibrarySettingsRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return update_library_settings(db, user.id, scope, payload.model_dump(exclude_none=True))
 
 
 @router.post("/sync-all")

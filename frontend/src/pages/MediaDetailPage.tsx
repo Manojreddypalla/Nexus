@@ -23,11 +23,14 @@ import {
 import { apiFetch } from "../lib/api";
 import { formatHours, formatDurationFull, formatDate, getCoverGradient, mediaTypeLabel, statusLabel } from "../lib/format";
 import { resolveMediaUrl } from "../lib/serverConfig";
+import { useFavorite } from "../lib/useFavorite";
+import { invalidateLibraryViews } from "../lib/libraryQueries";
 
 export const MediaDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const favorite = useFavorite();
 
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState("");
@@ -108,17 +111,12 @@ export const MediaDetailPage: React.FC = () => {
       body: JSON.stringify(changes),
     });
     setEditing(false);
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
     qc.invalidateQueries({ queryKey: ["library"] });
   };
 
   const toggleFavorite = async () => {
-    await apiFetch(`/library/${item.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ is_favorite: !item.is_favorite }),
-    });
-    qc.invalidateQueries();
-    qc.invalidateQueries({ queryKey: ["library"] });
+    favorite.toggleFavorite(item);
   };
 
   const handleArtworkUpload = async (file: File, kind: string = "cover") => {
@@ -126,7 +124,7 @@ export const MediaDetailPage: React.FC = () => {
     fd.append("kind", kind);
     fd.append("file", file);
     await apiFetch(`/artwork/upload/${item.id}`, { method: "POST", body: fd });
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
     qc.invalidateQueries({ queryKey: ["library"] });
   };
 
@@ -138,13 +136,13 @@ export const MediaDetailPage: React.FC = () => {
       body: JSON.stringify({ kind: artKind, url: artUrlInput.trim() }),
     });
     setArtUrlInput("");
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
     qc.invalidateQueries({ queryKey: ["library"] });
   };
 
   const handleResetArtwork = async (kind: string) => {
     await apiFetch(`/artwork/reset/${item.id}?kind=${kind}`, { method: "POST" });
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
     qc.invalidateQueries({ queryKey: ["library"] });
   };
 
@@ -157,12 +155,12 @@ export const MediaDetailPage: React.FC = () => {
 
   const handleStartTimer = async () => {
     await apiFetch(`/games/${item.id}/sessions/start`, { method: "POST", body: JSON.stringify({}) });
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
   };
 
   const handleStopTimer = async (sessionId: string) => {
     await apiFetch(`/games/${item.id}/sessions/${sessionId}/stop`, { method: "POST" });
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
   };
 
   const handleAddAdjustment = async (e: React.FormEvent) => {
@@ -174,7 +172,7 @@ export const MediaDetailPage: React.FC = () => {
       body: JSON.stringify({ delta_seconds: Math.round(hours * 3600), reason: adjReason }),
     });
     setAdjHours("");
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
     qc.invalidateQueries({ queryKey: ["dashboard"] });
   };
 
@@ -187,7 +185,7 @@ export const MediaDetailPage: React.FC = () => {
       body: JSON.stringify({ override_seconds: Math.round(hours * 3600) }),
     });
     setOverrideHours("");
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
     qc.invalidateQueries({ queryKey: ["dashboard"] });
   };
 
@@ -196,7 +194,7 @@ export const MediaDetailPage: React.FC = () => {
       method: "PUT",
       body: JSON.stringify({ override_seconds: null }),
     });
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
     qc.invalidateQueries({ queryKey: ["dashboard"] });
   };
 
@@ -215,7 +213,7 @@ export const MediaDetailPage: React.FC = () => {
     });
     setManualSessionMinutes("");
     setManualSessionNotes("");
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
     qc.invalidateQueries({ queryKey: ["dashboard"] });
     qc.invalidateQueries({ queryKey: ["analytics-overview"] });
   };
@@ -231,14 +229,14 @@ export const MediaDetailPage: React.FC = () => {
       }),
     });
     setEditingSessionId(null);
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
     qc.invalidateQueries({ queryKey: ["dashboard"] });
     qc.invalidateQueries({ queryKey: ["analytics-overview"] });
   };
 
   const handleDeleteSession = async (sessionId: string) => {
     await apiFetch(`/games/${item.id}/sessions/${sessionId}`, { method: "DELETE" });
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
     qc.invalidateQueries({ queryKey: ["dashboard"] });
     qc.invalidateQueries({ queryKey: ["analytics-overview"] });
   };
@@ -247,12 +245,12 @@ export const MediaDetailPage: React.FC = () => {
     const score = parseFloat(ratingInput);
     if (isNaN(score) || score < 0 || score > 10) return;
     await apiFetch(`/library/${item.id}/rating`, { method: "PUT", body: JSON.stringify({ score }) });
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
   };
 
   const handleSaveReview = async () => {
     await apiFetch(`/library/${item.id}/review`, { method: "PUT", body: JSON.stringify({ body: reviewBody }) });
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
   };
 
   const toggleBookCompleted = async (bookId: string, current: boolean) => {
@@ -260,14 +258,14 @@ export const MediaDetailPage: React.FC = () => {
       method: "PUT",
       body: JSON.stringify({ book_id: bookId, completed: !current }),
     });
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
   };
 
   const handleRestoreField = async (fieldName: string) => {
     await apiFetch(`/library/${item.id}/restore-field?field_name=${encodeURIComponent(fieldName)}`, {
       method: "POST",
     });
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
   };
 
   return (
@@ -365,12 +363,13 @@ export const MediaDetailPage: React.FC = () => {
               >
                 <Heart className={`h-3.5 w-3.5 ${item.is_favorite ? "fill-rose-400" : ""}`} /> Favorite
               </button>
+              {favorite.error && <p role="alert" className="text-xs text-rose-300">Could not save favorite: {favorite.error.message}</p>}
 
               {["movie", "tv_show", "anime"].includes(item.media_type) && (
                 <button
                   onClick={async () => {
                     await apiFetch(`/watch/${item.id}/watchlist`, { method: "PUT" });
-                    qc.invalidateQueries();
+                    void invalidateLibraryViews(qc);
                   }}
                   className={`flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium ${
                     item.in_watchlist ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-300" : "border-zinc-700 bg-zinc-900/90 text-zinc-300"
@@ -708,7 +707,7 @@ export const MediaDetailPage: React.FC = () => {
                   method: "POST",
                   body: JSON.stringify({ in_reading_list: !item.in_reading_list }),
                 });
-                qc.invalidateQueries();
+                void invalidateLibraryViews(qc);
               }}
               className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
             >

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.api.library import _serialize_item_summary
+from app.services.library_summary_service import load_summary_data
 from app.core.database import get_db
 from app.models.core import Collection, CollectionItem, LibraryItem, User
 from app.services.activity_service import record_activity
@@ -83,7 +84,11 @@ def get_collection(col_id: str, user: User = Depends(get_current_user), db: Sess
     col = db.get(Collection, col_id)
     if not col or col.user_id != user.id:
         raise HTTPException(status_code=404, detail="Collection not found")
-    items = [_serialize_item_summary(db, ci.library_item) for ci in col.items if ci.library_item]
+    members = col.items
+    by_id = {item.id: item for item in db.scalars(select(LibraryItem).where(LibraryItem.id.in_([member.library_item_id for member in members]), LibraryItem.user_id == user.id))}
+    library_items = [by_id[member.library_item_id] for member in members if member.library_item_id in by_id]
+    related = load_summary_data(db, library_items)
+    items = [_serialize_item_summary(db, item, related) for item in library_items]
     return {
         "id": col.id,
         "name": col.name,

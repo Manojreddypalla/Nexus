@@ -166,9 +166,12 @@ def health():
     for disk in disks.get("blockdevices", []) if isinstance(disks, dict) else []:
         if disk.get("type") == "disk":
             data = command(["smartctl", "-j", "-H", "-A", "/dev/" + disk["name"]], True)
-            result.append({"device": disk["name"], "smart_status": data.get("smart_status") if isinstance(data, dict) else None,
-                           "temperature": data.get("temperature") if isinstance(data, dict) else None,
-                           "availability": "unavailable" if isinstance(data, dict) and data.get("unavailable") else "available"})
+            smart = data.get("smart_status") if isinstance(data, dict) else None
+            temperature = data.get("temperature") if isinstance(data, dict) else None
+            reported = isinstance(smart, dict) or isinstance(temperature, dict)
+            result.append({"device": disk["name"], "smart_status": smart, "temperature": temperature,
+                           "availability": "available" if reported else "unavailable",
+                           "reason": None if reported else (data.get("reason") if isinstance(data, dict) else None) or "SMART data was not returned; check device support and read permissions"})
     return {"disks": result}
 
 

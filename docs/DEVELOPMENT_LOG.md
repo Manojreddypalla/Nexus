@@ -1,5 +1,14 @@
 # DEVELOPMENT_LOG.md
 
+## Unreleased - Library responsiveness and HomeLab repairs (2026-11-29)
+
+- Persisted account-scoped Gaming sorting, view and card size, plus saved custom ordering with mobile move controls and desktop drag handles.
+- Added immediate favorite updates with rollback and separate Gaming, Watch and Read favorites, retaining the combined view.
+- Fixed Small Cards on phones; added lazy artwork and page loading, debounced search, bounded image caching, compression, static asset caching and a Nexus tab icon.
+- Replaced per-card SQL lookups with batched reads. A read-only real-server comparison returned identical cards in 231 ms/7 queries versus 2,419 ms/1,075 queries for the deployed algorithm.
+- Fixed terminal OSC filtering that hid command output, sudo authentication for permitted service actions, active SSH stream eviction, and misleading empty SMART availability. Added reviewed, approved Samba share creation with backups and configuration validation.
+- Validation and deployment limits are recorded in HANDOFF.md and ANDROID_REPAIR_REPORT.md. This is a source update requiring backend/frontend deployment and migration 006; no new APK or release asset was produced.
+
 ## Live Komga cover and metadata refresh — 2026-11-28
 
 - Diagnosed blank reading covers: all 34 persisted series artwork records used direct authenticated Komga URLs, and the running backend had not loaded the new proxy route. Also fixed proxy content negotiation: `Accept: application/json` made Komga return 406 for thumbnails; the proxy now requests `image/*` with server-side credentials.

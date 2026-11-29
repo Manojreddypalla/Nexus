@@ -1,40 +1,48 @@
+import { ArtworkBackground } from "../components/ArtworkBackground";
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { RefreshCw, ExternalLink, Play, Pause, Radio, Search, LayoutGrid, List, Star, Heart, Bookmark } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { formatDurationFull, formatDate, getCoverGradient, mediaTypeLabel } from "../lib/format";
+import { LibraryCategoryNav } from "../components/LibraryCategoryNav";
+import { useFavorite } from "../lib/useFavorite";
+import { useDebouncedValue } from "../lib/useDebouncedValue";
 
 export const WatchAllMediaPage: React.FC<{
   title: string;
   fixedWatchedStatus?: string;
   fixedWatchlist?: boolean;
-}> = ({ title, fixedWatchedStatus, fixedWatchlist }) => {
+  fixedFavorite?: boolean;
+}> = ({ title, fixedWatchedStatus, fixedWatchlist, fixedFavorite = false }) => {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const favorite = useFavorite();
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search);
   const [mediaType, setMediaType] = useState("");
   const [watchedStatus, setWatchedStatus] = useState(fixedWatchedStatus || "");
   const [sortBy, setSortBy] = useState("title");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
   const params = new URLSearchParams();
-  if (search.trim()) params.set("search", search.trim());
+  if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
   if (mediaType) params.set("media_type", mediaType);
   if (fixedWatchedStatus || watchedStatus) params.set("watched_status", fixedWatchedStatus || watchedStatus);
   if (fixedWatchlist) params.set("in_watchlist", "true");
+  if (fixedFavorite) params.set("favorite", "true");
   params.set("sort_by", sortBy);
   params.set("sort_dir", sortBy === "title" ? "asc" : "desc");
 
   const { data, isLoading } = useQuery({
-    queryKey: ["watch-all-media", title, search, mediaType, fixedWatchedStatus, watchedStatus, fixedWatchlist, sortBy],
-    queryFn: () => apiFetch<{ total: number; items: any[] }>(`/watch/all-media?${params.toString()}`),
+    meta: { favoritesOnly: fixedFavorite },
+    queryKey: ["watch-all-media", title, debouncedSearch, mediaType, fixedWatchedStatus, watchedStatus, fixedWatchlist, sortBy, fixedFavorite],
+    queryFn: ({ signal }) => apiFetch<{ total: number; items: any[] }>(`/watch/all-media?${params.toString()}`, { signal }),
   });
 
   const toggleFav = async (e: React.MouseEvent, item: any) => {
     e.stopPropagation();
-    await apiFetch(`/library/${item.id}`, { method: "PATCH", body: JSON.stringify({ is_favorite: !item.is_favorite }) });
-    qc.invalidateQueries({ queryKey: ["watch-all-media"] });
+    favorite.toggleFavorite(item);
   };
 
   const toggleWatchlist = async (e: React.MouseEvent, item: any) => {
@@ -45,6 +53,8 @@ export const WatchAllMediaPage: React.FC<{
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
+      <LibraryCategoryNav category="watch" />
+      {favorite.error && <p role="alert" className="text-sm text-rose-300">Could not save favorite: {favorite.error.message}</p>}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white">{title}</h1>
@@ -102,9 +112,9 @@ export const WatchAllMediaPage: React.FC<{
                 onClick={() => navigate(`/item/${it.id}`)}
                 className="group cursor-pointer overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-900/60 transition hover:-translate-y-0.5 hover:border-zinc-600"
               >
-                <div
+                <ArtworkBackground
                   className="relative aspect-[2/3] bg-cover bg-center flex flex-col justify-between p-2.5"
-                  style={{ backgroundImage: it.cover_url ? `url(${it.cover_url})` : getCoverGradient(it.title) }}
+                  src={it.cover_url} title={it.title}
                 >
                   <div className="flex items-start justify-between">
                     <span className="rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 backdrop-blur-sm">
@@ -136,7 +146,7 @@ export const WatchAllMediaPage: React.FC<{
                       </div>
                     )}
                   </div>
-                </div>
+                </ArtworkBackground>
                 <div className="p-2.5">
                   <div className="truncate text-sm font-medium text-zinc-100">{it.title}</div>
                   <div className="text-[11px] text-zinc-500">{mediaTypeLabel(it.media_type)} {it.release_date ? `· ${it.release_date.slice(0, 4)}` : ""}</div>
@@ -207,10 +217,10 @@ export const WatchQueuePage: React.FC<{ mode: "continue" | "next_up" }> = ({ mod
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {items.map((q) => (
             <div key={q.id} className="flex gap-4 rounded-2xl border border-zinc-800 bg-[#111115] p-4">
-              <div
+              <ArtworkBackground
                 onClick={() => q.library_item_id && navigate(`/item/${q.library_item_id}`)}
                 className="h-32 w-24 shrink-0 cursor-pointer rounded-xl bg-cover bg-center border border-zinc-800"
-                style={{ backgroundImage: q.image_url ? `url(${q.image_url})` : getCoverGradient(q.series_title || q.title) }}
+                src={q.image_url} title={q.series_title || q.title}
               />
               <div className="flex-1 min-w-0 flex flex-col justify-between">
                 <div>
@@ -286,7 +296,7 @@ export const NowWatchingPage: React.FC = () => {
         <div className="space-y-3">
           {data.sessions.map((s) => (
             <div key={s.session_id} className="flex gap-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-5">
-              <div className="h-24 w-16 shrink-0 rounded-lg bg-cover bg-center border border-zinc-800" style={{ backgroundImage: `url(${s.image_url})` }} />
+              <ArtworkBackground className="h-24 w-16 shrink-0 rounded-lg bg-cover bg-center border border-zinc-800" src={s.image_url} title={"Artwork"} />
               <div className="flex-1 space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="font-semibold text-white">
@@ -376,7 +386,7 @@ export const RecentlyAddedPage: React.FC = () => {
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-4">
         {(items || []).map((it) => (
           <div key={it.id} onClick={() => navigate(`/item/${it.id}`)} className="cursor-pointer overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60 hover:border-zinc-600">
-            <div className="aspect-[2/3] bg-cover bg-center" style={{ backgroundImage: it.cover_url ? `url(${it.cover_url})` : getCoverGradient(it.title) }} />
+            <ArtworkBackground className="aspect-[2/3] bg-cover bg-center" src={it.cover_url} title={it.title} />
             <div className="p-2.5">
               <div className="truncate text-sm font-medium text-white">{it.title}</div>
               <div className="text-[11px] text-zinc-500">{formatDate(it.date_created_provider)}</div>
@@ -414,13 +424,13 @@ export const DynamicJellyfinLibraryPage: React.FC = () => {
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
         {data.items.map((it) => (
           <div key={it.id} onClick={() => navigate(`/item/${it.id}`)} className="cursor-pointer overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60 hover:border-zinc-600">
-            <div className="aspect-[2/3] bg-cover bg-center flex items-end p-2" style={{ backgroundImage: it.cover_url ? `url(${it.cover_url})` : getCoverGradient(it.title) }}>
+            <ArtworkBackground className="aspect-[2/3] bg-cover bg-center flex items-end p-2" src={it.cover_url} title={it.title}>
               {it.watch_progress.completion_percent > 0 && (
                 <div className="h-1 w-full rounded-full bg-zinc-800 overflow-hidden">
                   <div className="h-full bg-indigo-500" style={{ width: `${Math.min(100, it.watch_progress.completion_percent)}%` }} />
                 </div>
               )}
-            </div>
+            </ArtworkBackground>
             <div className="p-2.5">
               <div className="truncate text-sm font-medium text-white">{it.title}</div>
               <div className="text-[11px] text-zinc-500">{it.watch_progress.is_completed ? "Watched" : it.release_date?.slice(0, 4) || mediaTypeLabel(it.media_type)}</div>

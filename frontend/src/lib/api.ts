@@ -53,7 +53,7 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {},
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
-  if (!(options.body instanceof FormData) && !headers["Content-Type"]) {
+  if (options.body && !(options.body instanceof FormData) && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }
 
@@ -72,6 +72,7 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {},
   } catch (err: any) {
     clearTimeout(timeoutId);
     options.signal?.removeEventListener("abort", cancel);
+    if (options.signal?.aborted) throw err;
     window.dispatchEvent(new Event("nexus:unreachable"));
     if (err?.name === "AbortError") {
       throw new Error("Request timed out. Check your connection or Tailscale status.");

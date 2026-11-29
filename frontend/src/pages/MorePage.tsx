@@ -40,6 +40,9 @@ export const MorePage: React.FC<MorePageProps> = ({ onLogout }) => {
       title: "Personal Library",
       items: [
         { label: "Favorites", desc: "Starred & hearted items", to: "/personal/favorites", icon: Heart, color: "text-rose-400" },
+        { label: "Favorite Games", desc: "Your favorite games", to: "/gaming/favorites", icon: Heart, color: "text-rose-400" },
+        { label: "Favorite Movies & Shows", desc: "Your favorite watch media", to: "/watch/favorites", icon: Heart, color: "text-rose-400" },
+        { label: "Favorite Books", desc: "Your favorite manga, comics & books", to: "/read/favorites", icon: Heart, color: "text-rose-400" },
         { label: "Collections", desc: "Custom mixed-media lists", to: "/personal/collections", icon: FolderKanban, color: "text-sky-400" },
         { label: "Reviews", desc: "Personal ratings & notes", to: "/personal/reviews", icon: MessageSquare, color: "text-purple-400" },
         { label: "Yearly Recap", desc: "Annual entertainment summary", to: "/personal/recap", icon: Award, color: "text-yellow-400" },

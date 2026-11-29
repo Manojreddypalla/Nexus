@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:terminal": "node --experimental-strip-types --test tests/terminal-text.test.ts"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",

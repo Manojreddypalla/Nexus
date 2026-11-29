@@ -14,28 +14,29 @@ from app.models.core import LibraryItem, ProviderConnection, ProviderLibrary, Us
 from app.models.watching import Episode, JellyfinQueueItem, Movie, TelevisionSeries, WatchProgress
 from app.providers.jellyfin import JellyfinProvider
 from app.services.sync_service import _sync_jellyfin_queues
+from app.services.library_summary_service import SummaryData, load_summary_data
 
 router = APIRouter(prefix="/watch", tags=["watch"])
 
 
-def _serialize_watch_item(db: Session, item: LibraryItem) -> Dict[str, Any]:
-    data = _serialize_item_summary(db, item)
-    wp = db.scalar(
-        select(WatchProgress).where(
-            WatchProgress.library_item_id == item.id,
-            WatchProgress.episode_id.is_(None),
-            WatchProgress.user_id == item.user_id,
-        )
-    )
+def _serialize_watch_items(db, items):
+    related = load_summary_data(db, items)
+    return [_serialize_watch_item(db, item, related) for item in items]
+
+
+def _serialize_watch_item(db: Session, item: LibraryItem, related: Optional[SummaryData] = None) -> Dict[str, Any]:
+    related = related if related is not None else load_summary_data(db, [item])
+    data = _serialize_item_summary(db, item, related)
+    wp = related.watch_progress.get((item.user_id, item.id))
     runtime = None
     if item.media_type == "movie":
-        m = db.get(Movie, item.id)
+        m = related.movies.get(item.id)
         runtime = m.runtime_seconds if m else None
     elif item.media_type in ("tv_show", "anime"):
-        tv = db.get(TelevisionSeries, item.id)
+        tv = related.television.get(item.id)
         runtime = tv.episode_runtime_seconds if tv else None
 
-    plib = db.get(ProviderLibrary, item.provider_library_id) if item.provider_library_id else None
+    plib = related.provider_libraries.get(item.provider_library_id)
     data.update(
         {
             "in_watchlist": item.in_watchlist,
@@ -101,7 +102,8 @@ def get_all_watch_media(
     if year:
         items = [it for it in items if (it.release_date or "").startswith(year)]
 
-    serialized = [_serialize_watch_item(db, it) for it in items]
+    related = load_summary_data(db, items)
+    serialized = [_serialize_watch_item(db, it, related) for it in items]
 
     if watched_status == "watched":
         serialized = [x for x in serialized if x["watch_progress"]["is_completed"]]
@@ -232,17 +234,16 @@ def get_recently_watched(
         .order_by(WatchProgress.provider_last_played_at.desc())
         .limit(100)
     ).all()
-    items = []
+    item_ids = []
     for wp in wps:
         lp = wp.provider_last_played_at
         if lp and lp.tzinfo is None:
             lp = lp.replace(tzinfo=timezone.utc)
         if cutoff and lp and lp < cutoff:
             continue
-        it = db.get(LibraryItem, wp.library_item_id)
-        if it and it.media_type in ("movie", "tv_show", "anime"):
-            items.append(_serialize_watch_item(db, it))
-    return items
+        item_ids.append(wp.library_item_id)
+    by_id = {item.id: item for item in db.scalars(select(LibraryItem).where(LibraryItem.id.in_(item_ids), LibraryItem.user_id == user.id, LibraryItem.media_type.in_(["movie", "tv_show", "anime"])))}
+    return _serialize_watch_items(db, [by_id[item_id] for item_id in item_ids if item_id in by_id])
 
 
 @router.get("/recently-added")
@@ -257,7 +258,7 @@ def get_recently_added(user: User = Depends(get_current_user), db: Session = Dep
         .order_by(LibraryItem.date_created_provider.desc().nullslast(), LibraryItem.created_at.desc())
         .limit(40)
     ).all()
-    return [_serialize_watch_item(db, it) for it in items]
+    return _serialize_watch_items(db, items)
 
 
 @router.get("/library/{lib_id}")
@@ -272,7 +273,7 @@ def get_jellyfin_library_view(lib_id: str, user: User = Depends(get_current_user
             LibraryItem.is_archived.is_(False),
         )
     ).all()
-    serialized = [_serialize_watch_item(db, it) for it in items]
+    serialized = _serialize_watch_items(db, items)
     watched = sum(1 for x in serialized if x["watch_progress"]["is_completed"])
     in_prog = sum(1 for x in serialized if not x["watch_progress"]["is_completed"] and x["watch_progress"]["completion_percent"] > 0)
     return {

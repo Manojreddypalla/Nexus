@@ -50,6 +50,8 @@ export const NexusSelect: React.FC<NexusSelectProps> = ({
     <div ref={containerRef} className={`relative inline-block ${className}`}>
       <button
         type="button"
+        aria-label={label}
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="flex min-h-[38px] items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#14141c] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-white/20 hover:bg-[#191924]"
       >
@@ -100,6 +102,7 @@ export const NexusSelect: React.FC<NexusSelectProps> = ({
                 <span className="text-sm font-semibold text-white">{label}</span>
                 <button
                   type="button"
+                  aria-label={`Close ${label}`}
                   onClick={() => setOpen(false)}
                   className="rounded-full bg-white/[0.06] p-1.5 text-zinc-400 hover:text-white"
                 >

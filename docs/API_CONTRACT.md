@@ -1,6 +1,6 @@
 # Nexus shared backend API contract
 
-Status: implemented, integrated into main, and deployed on the HP T630; current verification is tracked in HANDOFF.md and SERVER_MIGRATION_2026-11-29.md. Historical feature worktrees were removed after integration.
+Status: the baseline through migration 005 is deployed on the HP T630. The library preferences, custom ordering and Samba creation extensions below require the updated backend/frontend and migration 006. See HANDOFF.md for the source-delivery and live-verification distinction.
 The website and native Android implementation are integrated into the main branch and use this shared backend contract.
 
 ## Compatibility and transport
@@ -96,3 +96,28 @@ The running backend exposes every host/action/log/monitor route required by the 
 The web Home Server module consumes these backend endpoints under eleven `/homelab/:section` routes. Monitor summaries add nullable `host_id` for selected-server filtering. Existing service shortcuts remain available via `/system/servers/shortcuts`.
 
 The shared web API helper accepts optional `timeoutMs` as its third argument. Management requests use longer bounded timeouts to allow command completion and fresh state verification; action requests are never automatically retried. Caller abort signals remain effective. Preserve Android token persistence, typed HTTP errors, offline events and last-sync handling when reconciling this helper.
+
+## Library preferences, ordering and favorites - 2026-11-29
+
+Migration `006_library_preferences` adds `user_preferences.library_settings` and nullable `library_items.custom_sort_position`, preserving existing rows. Run `alembic upgrade head` before starting the updated backend against an existing database; the Docker entry point already does this.
+
+- `GET /system/preferences` adds `library_settings`, keyed by `gaming`, `library`, `watch`, or `read`.
+- `PATCH /system/library-preferences/{scope}` merges supplied `sort_by`, `sort_dir: asc|desc`, `view_mode: grid|list|compact`, and `card_size: small|medium|large`. Independent field patches preserve other choices. Gaming routes share a scope; a saved sort takes precedence over a route's initial default.
+- `GET /library?media_type=game&sort_by=custom` applies saved positions before newly added games. Unranked games follow in title order. Other sorts preserve the saved arrangement.
+- `POST /library/order`, body `{ "item_id": "game ID", "placement": "top|bottom|up|down|before|after", "target_id": "optional game ID" }`, moves an owned game and returns `{ "order": ["game IDs"] }`. Before/after require another owned target. Up/down support movement across pages. Provider sync does not modify this order.
+- Favorites retain `PATCH /library/{id}` with `is_favorite`. Category routes are `/gaming/favorites`, `/watch/favorites`, `/read/favorites`; `/personal/favorites` retains the combined view. They use existing favorite filters on `/library`, `/watch/all-media`, and `/read/series` respectively.
+
+The shared client updates favorite caches immediately, rolls back failures, and reconciles relevant views after saving. Search is debounced/cancellable, and intentional cancellation does not signal a server outage. Games use 48-item pagination so titles beyond the former 100-item display remain accessible. Display preferences are saved per account with a local startup cache scoped to the account and server.
+
+## Samba storage sharing - 2026-11-29
+
+The configured, fingerprint-pinned SSH connection must be enabled for management. Share existing mounted storage directories using an existing Samba account. A saved SSH password can authenticate sudo through stdin; it is absent from command arguments, browser state and logs. Key-only hosts require suitable existing server privileges. Nexus installs no sudo rules.
+
+1. `GET /homelab/hosts/{id}/smb/options`: mounted drives, Samba account names, share metadata and a configuration hash.
+2. `POST /homelab/hosts/{id}/smb/preview`: `{ "name": "Media", "path": "/media/drive/folder", "username": "samba-user", "read_only": true }`. Validates the directory, account and filesystem access; returns normalized `share` plus `configuration_hash`.
+3. `POST /homelab/hosts/{id}/smb/approve`: the share plus preview `configuration_hash`, `confirmed: true`, and fresh `current_password` (Nexus password). Returns a one-use approval expiring in 90 seconds. A changed configuration requires another review.
+4. `POST /homelab/hosts/{id}/smb/execute`: the same share/hash plus `approval`. Validates candidate configuration with `testparm`, backs up existing files under `/var/backups/nexus-samba`, writes Nexus-managed share definitions, reloads Samba, and verifies new discovery. Existing names cannot be replaced. Application failures restore previous files; results are audited.
+
+Responses distinguish `configuration_verified` from `client_access_verified`: successful configuration does not assert that another device authenticated. The selected Samba account's directory access is checked; filesystem permissions remain intact.
+
+System-service actions retain allowlists and one-use approvals while using the saved SSH password for sudo when available. Terminal OSC cleaning preserves command output, and active terminal/log connections survive normal pool age eviction. SMART availability is unavailable when no actual health or temperature measurement is returned.

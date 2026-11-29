@@ -3,6 +3,7 @@ import { apiFetch, getToken } from "../../lib/api";
 import { getServerUrlSync, resolveApiUrl } from "../../lib/serverConfig";
 import { Data, Host, list } from "./api";
 import { Badge, Empty, ErrorNote, Field, Panel } from "./ui";
+import { stripTerminalEscapes } from "../../lib/terminalText";
 
 export function LogsView({ host, data, initial }: { host: Host; data: Data; initial?: { kind: string; target: string } }) {
   const [kind, setKind] = useState(initial?.kind || "container");
@@ -58,7 +59,6 @@ export function LogsView({ host, data, initial }: { host: Host; data: Data; init
   </div>;
 }
 
-const stripAnsi = (value: string) => value.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, "").replace(/\r/g, "");
 export function TerminalView({ host }: { host: Host }) {
   const [password, setPassword] = useState("");
   const [command, setCommand] = useState("");
@@ -75,7 +75,7 @@ export function TerminalView({ host }: { host: Host }) {
     endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(endpoint); socket.current = ws;
     ws.onopen = () => { ws.send(JSON.stringify({ token: getToken(), password })); setPassword(""); };
-    ws.onmessage = e => { setState("connected"); setOutput(old => stripAnsi(old + String(e.data)).slice(-64000)); };
+    ws.onmessage = e => { setState("connected"); setOutput(old => stripTerminalEscapes(old + String(e.data)).slice(-64000)); };
     ws.onerror = () => { setPassword(""); setError(new Error("Terminal connection failed. Check connectivity and server settings.")); };
     ws.onclose = e => { setPassword(""); setState("disconnected"); if (e.code === 1008) setError(new Error("Terminal access rejected. Verify your Nexus password and that terminal access is enabled.")); };
   }

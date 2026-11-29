@@ -6,6 +6,7 @@ The snapshot is operator-supplied test input, never loaded by the application.
 """
 import argparse
 import copy
+import hashlib
 import json
 import os
 import secrets
@@ -63,6 +64,7 @@ def main():
             db.commit()
 
         mutations = {}
+        samba_shares = {}
         async def fake_refresh(db, host, force=False):
             data = copy.deepcopy(host.snapshot_json)
             now = datetime.now(timezone.utc)
@@ -72,17 +74,37 @@ def main():
             for row in data.get("services", {}).get("services", []):
                 if row["name"] in mutations:
                     row["active"] = "inactive" if mutations[row["name"]] == "stop" else "active"
-            data.setdefault("timestamps", {}).update({"docker": now.isoformat(), "services": now.isoformat()})
+            if host.id in samba_shares:
+                data.setdefault("smb", {})["shares"] = copy.deepcopy(samba_shares[host.id])
+            data.setdefault("timestamps", {}).update({"docker": now.isoformat(), "services": now.isoformat(), "smb": now.isoformat()})
             host.snapshot_json, host.status, host.last_success_at = data, "online", now
             db.commit()
 
-        def fake_run(host, credentials, command):
+        def fake_run(host, credentials, command, input_text=None, timeout=45):
             words = shlex.split(command)
             if words[0] == "docker" and words[1] in ("start", "stop", "restart", "pause", "unpause"):
                 mutations[words[-1]] = words[1]
-            elif words[:3] == ["sudo", "-n", "systemctl"]:
+            elif words[0] == "sudo" and "systemctl" in words:
                 mutations[words[-1]] = words[-2]
             return 0, "UI QA: simulated output; no remote server was contacted.\n", ""
+
+        async def fake_samba(host, request):
+            from app.services.ssh_manager import SSHFailure
+            shares = samba_shares.setdefault(host.id, copy.deepcopy(host.snapshot_json.get("smb", {}).get("shares", [])))
+            fingerprint = hashlib.sha256(json.dumps(shares, sort_keys=True).encode()).hexdigest()
+            if request["operation"] == "inspect":
+                return {"mounts": [{"target": "/media/qa-drive", "source": "/dev/test", "fstype": "ext4"}], "users": ["qa"], "shares": shares, "configuration_hash": fingerprint}
+            share = {key: request[key] for key in ("name", "path", "username", "read_only")}
+            if share["username"] != "qa" or not (share["path"] == "/media/qa-drive" or share["path"].startswith("/media/qa-drive/")):
+                raise SSHFailure("invalid_share", "Choose the fixture mounted drive and Samba account")
+            if any(existing["name"].casefold() == share["name"].casefold() for existing in shares):
+                raise SSHFailure("invalid_share", "A share with this name already exists")
+            if request["operation"] == "preview":
+                return {"share": share, "configuration_hash": fingerprint}
+            if request["configuration_hash"] != fingerprint:
+                raise SSHFailure("changed_configuration", "Configuration changed; review again")
+            shares.append({"name": share["name"], "path": share["path"], "read only": "Yes" if share["read_only"] else "No", "accessible": True})
+            return {"verified": True, "configuration_verified": True, "client_access_verified": False, "share": share, "backup": "fixture-only"}
 
         class Channel:
             closed = False
@@ -107,6 +129,7 @@ def main():
         homelab.check_monitor = fake_check
         homelab.probe_key = lambda *args: {"fingerprint": "SHA256:" + "a" * 43, "key_type": "test-only"}
         homelab.ssh_manager.run = fake_run
+        homelab.samba_operation = fake_samba
         homelab.ssh_manager.connect = lambda *args: (Client(), threading.RLock())
         @asynccontextmanager
         async def no_background_workers(_):
@@ -118,7 +141,7 @@ def main():
         def frontend(path: str):
             if path.startswith("api/"):
                 raise HTTPException(status_code=404)
-            return FileResponse(dist / "index.html")
+            return FileResponse(dist / "favicon.svg" if path == "favicon.svg" else dist / "index.html")
         try:
             uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
         finally:

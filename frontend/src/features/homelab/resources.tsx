@@ -7,6 +7,7 @@ import { apiFetch } from "../../lib/api";
 import { ago, bytes, containerLink, Data, Host, instant, list, percent, pretty, protectedServices, ratio, shortDuration, when } from "./api";
 import { Badge, Empty, ErrorNote, JsonDetails, Meter, Panel, Stat, Timestamp, Unavailable } from "./ui";
 import { PendingAction } from "./dialogs";
+import { SMBShareManager } from "./smb";
 
 export interface ViewProps { host: Host; data: Data; action: (value: PendingAction) => void; inspect: (title: string, value: any) => void; logs: (kind: string, target: string) => void }
 export function HistoryChart({ host, category = "hardware", hours = 6 }: { host: Host; category?: string; hours?: number }) {
@@ -117,6 +118,7 @@ export function SMBView({ host, data, action, inspect, logs }: ViewProps) {
   const service = list(data.services?.services).find(s => ["smbd.service", "samba.service"].includes(s.name));
   const sessions = smb.sessions || {};
   return <div className="space-y-5"><Unavailable data={smb} /><Panel title="Samba service" extra={<Timestamp data={data} category="smb" />}><div className="hl-pad hl-toolbar"><Badge state={service?.active} /><span className="text-xs text-zinc-400 mr-auto">{service?.name || "Service not reported"}</span>{service && <><button className="hl-button" onClick={() => logs("service", service.name)}>Service logs</button><button className="hl-button" disabled={!host.management_enabled || !host.is_enabled || host.status !== "online" || !(host.config_json?.allowed_services || []).includes(service.name)} onClick={() => action({ kind: "service", target: service.name, name: "Samba", action: "restart" })}>Restart Samba</button></>}</div></Panel>
+    <SMBShareManager key={host.id} host={host} />
     <Panel title="Discovered shares"><div className="hl-table-wrap"><table className="hl-table"><thead><tr><th>Share</th><th>Directory</th><th>Accessible to SSH account</th><th>Configuration</th></tr></thead><tbody>{list(smb.shares).map(s => <tr key={s.name}><td><strong>{s.name}</strong></td><td>{s.path || "Unknown"}</td><td><Badge state={s.accessible == null ? "unknown" : s.accessible ? "available" : "unavailable"} /></td><td>{s["read only"] != null ? s["read only"] === "No" ? "Writable in Samba config" : "Read only in Samba config" : "Not reported"}</td></tr>)}</tbody></table></div>{!list(smb.shares).length && <Empty title="No Samba shares reported" />}</Panel>
     <Panel title="Sessions & connected clients"><div className="hl-pad"><p className="text-xs text-zinc-500 mb-4">{smb.sessions_note || "Session visibility depends on the SSH account’s permissions."}</p>{sessions.unavailable ? <Unavailable data={sessions} /> : Object.keys(sessions).length ? <><button className="hl-button" onClick={() => inspect("SMB sessions", sessions)}>Inspect session data</button><pre className="hl-code mt-3">{pretty(sessions)}</pre></> : <Empty title="No session data reported">This does not imply that zero clients are connected.</Empty>}</div></Panel>
   </div>;

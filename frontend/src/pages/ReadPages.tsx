@@ -1,3 +1,4 @@
+import { ArtworkBackground } from "../components/ArtworkBackground";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,6 +18,10 @@ import {
 import { apiFetch } from "../lib/api";
 import { formatDate, getCoverGradient } from "../lib/format";
 import { resolveMediaUrl } from "../lib/serverConfig";
+import { LibraryCategoryNav } from "../components/LibraryCategoryNav";
+import { useFavorite } from "../lib/useFavorite";
+import { invalidateLibraryViews } from "../lib/libraryQueries";
+import { useDebouncedValue } from "../lib/useDebouncedValue";
 
 interface ReadingSeriesItem {
   id: string;
@@ -48,17 +53,21 @@ interface ReadingSeriesItem {
 export const AllBooksPage: React.FC<{
   title?: string;
   category?: "all" | "reading" | "completed" | "unread" | "plan_to_read" | "recent" | "added";
-}> = ({ title = "All Books", category = "all" }) => {
+  fixedFavorite?: boolean;
+}> = ({ title = "All Books", category = "all", fixedFavorite = false }) => {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const favorite = useFavorite();
 
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search);
   const [libraryFilter, setLibraryFilter] = useState("");
   const [mediaTypeFilter, setMediaTypeFilter] = useState("");
   const [genreFilter, setGenreFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [favoriteOnly, setFavoriteOnly] = useState(false);
+  const [favoriteFilter, setFavoriteOnly] = useState(false);
+  const favoriteOnly = fixedFavorite || favoriteFilter;
   const [sortBy, setSortBy] = useState(
     category === "recent" ? "last_read" : category === "added" ? "recently_added" : "title"
   );
@@ -81,13 +90,14 @@ export const AllBooksPage: React.FC<{
   if (genreFilter) params.set("genre", genreFilter);
   if (statusFilter) params.set("status", statusFilter);
   if (favoriteOnly) params.set("favorite", "true");
-  if (search.trim()) params.set("search", search.trim());
+  if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
   params.set("sort_by", sortBy);
   params.set("sort_dir", sortBy === "title" ? "asc" : "desc");
   params.set("limit", String(pageSize));
   params.set("offset", String(page * pageSize));
 
   const { data, isLoading, isError, refetch } = useQuery({
+    meta: { favoritesOnly: favoriteOnly },
     queryKey: [
       "read-series",
       category,
@@ -96,23 +106,18 @@ export const AllBooksPage: React.FC<{
       genreFilter,
       statusFilter,
       favoriteOnly,
-      search,
+      debouncedSearch,
       sortBy,
       page,
     ],
-    queryFn: () => apiFetch<{ total: number; items: ReadingSeriesItem[]; genres: string[] }>(`/read/series?${params.toString()}`),
+    queryFn: ({ signal }) => apiFetch<{ total: number; items: ReadingSeriesItem[]; genres: string[] }>(`/read/series?${params.toString()}`, { signal }),
   });
 
   const allGenres = data?.genres || [];
 
   const toggleFavorite = async (e: React.MouseEvent, it: ReadingSeriesItem) => {
     e.stopPropagation();
-    await apiFetch(`/library/${it.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ is_favorite: !it.is_favorite }),
-    });
-    qc.invalidateQueries();
-    qc.invalidateQueries({ queryKey: ["dashboard"] });
+    favorite.toggleFavorite(it);
   };
 
   const toggleReadingList = async (e: React.MouseEvent, it: ReadingSeriesItem) => {
@@ -122,13 +127,15 @@ export const AllBooksPage: React.FC<{
       method: "POST",
       body: JSON.stringify({ in_reading_list: !inList }),
     });
-    qc.invalidateQueries();
+    void invalidateLibraryViews(qc);
   };
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
+      <LibraryCategoryNav category="read" />
+      {favorite.error && <p role="alert" className="text-sm text-rose-300">Could not save favorite: {favorite.error.message}</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-white">{title}</h1>
@@ -218,6 +225,7 @@ export const AllBooksPage: React.FC<{
               setFavoriteOnly((v) => !v);
               setPage(0);
             }}
+            disabled={fixedFavorite}
             className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs ${
               favoriteOnly ? "border-rose-500/40 bg-rose-500/15 text-rose-300" : "border-zinc-800 bg-zinc-900 text-zinc-400"
             }`}
@@ -279,11 +287,9 @@ export const AllBooksPage: React.FC<{
                 onClick={() => navigate(`/item/${it.id}`)}
                 className="group cursor-pointer overflow-hidden rounded-xl border border-zinc-800/80 bg-[#111115] transition hover:-translate-y-0.5 hover:border-zinc-600/80"
               >
-                <div
+                <ArtworkBackground
                   className="relative aspect-[2/3] w-full bg-cover bg-center flex flex-col justify-between p-2.5"
-                  style={{
-                    backgroundImage: it.cover_url ? `url(${resolveMediaUrl(it.cover_url)})` : getCoverGradient(it.title),
-                  }}
+                  src={it.cover_url} title={it.title}
                 >
                   <div className="flex items-start justify-between gap-1">
                     <span className="rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 backdrop-blur-sm truncate max-w-[70%]">
@@ -323,7 +329,7 @@ export const AllBooksPage: React.FC<{
                       />
                     </div>
                   </div>
-                </div>
+                </ArtworkBackground>
 
                 <div className="p-2.5 space-y-1">
                   <div className="truncate text-xs font-semibold text-zinc-100 group-hover:text-white">{it.title}</div>
@@ -351,11 +357,9 @@ export const AllBooksPage: React.FC<{
                 className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-zinc-800/80 bg-[#111115] px-3.5 py-2.5 hover:border-zinc-700"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div
+                  <ArtworkBackground
                     className="h-12 w-9 shrink-0 rounded bg-cover bg-center border border-zinc-800"
-                    style={{
-                      backgroundImage: it.cover_url ? `url(${resolveMediaUrl(it.cover_url)})` : getCoverGradient(it.title),
-                    }}
+                    src={it.cover_url} title={it.title}
                   />
                   <div className="min-w-0">
                     <div className="truncate text-sm font-semibold text-white">{it.title}</div>
@@ -451,13 +455,10 @@ export const ContinueReadingPage: React.FC = () => {
               key={`${it.series_id}-${it.book_id}`}
               className="flex gap-4 rounded-2xl border border-zinc-800/80 bg-[#111115] p-4 hover:border-zinc-700"
             >
-              <div
+              <ArtworkBackground
                 onClick={() => navigate(`/item/${it.series_id}`)}
                 className="h-32 w-22 shrink-0 cursor-pointer rounded-xl bg-cover bg-center border border-zinc-800"
-                style={{
-                  width: "88px",
-                  backgroundImage: it.cover_url ? `url(${resolveMediaUrl(it.cover_url)})` : getCoverGradient(it.series_title),
-                }}
+                src={it.cover_url} title={it.series_title} style={{ width: "88px" }}
               />
               <div className="flex flex-1 flex-col justify-between min-w-0">
                 <div>
