@@ -109,10 +109,10 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
 
   const gridCols =
     cardSize === "small"
-      ? "grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7"
+      ? "grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 gap-2.5 sm:gap-3"
       : cardSize === "large"
-      ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
-      : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6";
+      ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"
+      : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4";
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto">
@@ -261,21 +261,21 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({
       )}
 
       {isLoading ? (
-        <div className={`grid gap-4 ${gridCols}`}>
+        <div className={`grid ${gridCols}`}>
           {Array.from({ length: 8 }).map((_, idx) => (
             <div key={idx} className="aspect-[2/3] animate-pulse rounded-xl bg-zinc-900 border border-zinc-800" />
           ))}
         </div>
       ) : data && data.items.length > 0 ? (
         viewMode === "grid" ? (
-          <div className={`grid gap-4 ${gridCols}`}>
+          <div className={`grid ${gridCols}`}>
             {data.items.map((item) => (
-              <div key={item.id} className="relative">
+              <div key={item.id} className="relative min-w-0">
                 {selectMode && (
                   <button
                     type="button"
                     onClick={() => toggleSelectId(item.id)}
-                    className={`absolute left-2 top-2 z-20 flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold ${
+                    className={`absolute left-1.5 top-1.5 sm:left-2 sm:top-2 z-20 flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold touch-manipulation ${
                       selectedIds.includes(item.id)
                         ? "border-indigo-400 bg-indigo-600 text-white"
                         : "border-zinc-500 bg-black/70 text-transparent"
