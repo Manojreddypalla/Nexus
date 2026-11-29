@@ -23,4 +23,4 @@ Nexus Android packages the shared React application. These repairs preserve nati
 
 ## Limits
 
-Responsive browser checks do not establish physical Android or emulator behavior. Native hardware Back dismissal of existing sheets/modals was observed as a separate pre-existing navigation limitation during source inspection. Existing installed APKs retain their bundled assets until rebuilt; this delivery updates source only.
+Responsive browser checks do not establish physical Android or emulator behavior. Native hardware Back dismissal of existing sheets/modals was observed as a separate pre-existing navigation limitation during source inspection. Existing installed APKs retain their bundled assets until rebuilt; the website/backend are deployed, while Android UI delivery remains source only.

@@ -1,5 +1,12 @@
 # Windows to HP T630 migration — 2026-11-29
 
+
+## Repair deployment after migration
+
+The active backend and frontend now use `repair-b4fc605`, built from source commit `b4fc6059929907365c9a3e683aa512860fbbe463`; Alembic is at `006_library_preferences`. Active release source/build artifacts are in `/home/honey/nexus/releases/repair-b4fc605`. The older image/source details below describe the initial migration and are retained for recovery history.
+
+Before this repair, the backup helper created `/home/honey/nexus/storage/backups/nexus-20261129T113833Z`. The private environment retained its database and encryption keys; only `NEXUS_IMAGE_TAG` and `NEXUS_FRONTEND_IMAGE_TAG` changed. PostgreSQL and unrelated containers were not recreated. Prior Nexus image tags remain available. See HANDOFF.md for live performance and functional verification.
+
 ## Active installation
 
 Nexus now runs on `192.168.1.96` in `/home/honey/nexus`. Open **http://192.168.1.96:8088** on the home network. The Windows backend is stopped; its PostgreSQL database and migration backups remain as recovery copies. Keep a single active backend so provider refresh tokens and user progress cannot diverge.

@@ -1,6 +1,6 @@
 # Nexus shared backend API contract
 
-Status: the baseline through migration 005 is deployed on the HP T630. The library preferences, custom ordering and Samba creation extensions below require the updated backend/frontend and migration 006. See HANDOFF.md for the source-delivery and live-verification distinction.
+Status: the library and HomeLab repairs are deployed on the HP T630 as repair-b4fc605 with migration 006. The website and Android source share the contract below. See HANDOFF.md for current deployment and verification details.
 The website and native Android implementation are integrated into the main branch and use this shared backend contract.
 
 ## Compatibility and transport

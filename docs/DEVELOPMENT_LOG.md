@@ -7,7 +7,7 @@
 - Fixed Small Cards on phones; added lazy artwork and page loading, debounced search, bounded image caching, compression, static asset caching and a Nexus tab icon.
 - Replaced per-card SQL lookups with batched reads. A read-only real-server comparison returned identical cards in 231 ms/7 queries versus 2,419 ms/1,075 queries for the deployed algorithm.
 - Fixed terminal OSC filtering that hid command output, sudo authentication for permitted service actions, active SSH stream eviction, and misleading empty SMART availability. Added reviewed, approved Samba share creation with backups and configuration validation.
-- Validation and deployment limits are recorded in HANDOFF.md and ANDROID_REPAIR_REPORT.md. This is a source update requiring backend/frontend deployment and migration 006; no new APK or release asset was produced.
+- Validation and deployment limits are recorded in HANDOFF.md and ANDROID_REPAIR_REPORT.md. The website/backend are deployed on HP T630 as repair-b4fc605 with migration 006; no new APK or release asset was produced.
 
 ## Live Komga cover and metadata refresh — 2026-11-28
 
